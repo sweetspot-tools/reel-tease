@@ -22,6 +22,19 @@ add_library(reel_tease_core STATIC
     core/ArrangementStrategies.cpp)
 target_include_directories(reel_tease_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
 
+# File inspection and analysis cache: JUCE audio formats, no audio devices.
+add_library(reel_tease_files STATIC
+    files/AudioFileInspector.cpp
+    files/AnalysisCache.cpp)
+target_include_directories(reel_tease_files PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/files)
+target_compile_definitions(reel_tease_files PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1)
+target_link_libraries(reel_tease_files
+    PUBLIC reel_tease_core juce::juce_audio_formats
+    PRIVATE juce::juce_recommended_config_flags)
+
 juce_add_gui_app(ReelTease
     COMPANY_NAME "Sweetspot Tools"
     PRODUCT_NAME "Reel Tease"
