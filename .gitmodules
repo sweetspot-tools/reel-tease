@@ -1,0 +1,6 @@
+[submodule "vendors/JUCE"]
+	path = vendors/JUCE
+	url = https://github.com/juce-framework/JUCE.git
+[submodule "vendors/Catch2"]
+	path = vendors/Catch2
+	url = https://github.com/catchorg/Catch2.git

@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(ReelTease VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_subdirectory(vendors/JUCE)
+add_subdirectory(vendors/Catch2)
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/vendors/Catch2/extras)
+
+# Pure engine: no GUI, no audio device.
+add_library(reel_tease_core STATIC
+    core/Product.cpp)
+target_include_directories(reel_tease_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
+
+juce_add_gui_app(ReelTease
+    COMPANY_NAME "Sweetspot Tools"
+    PRODUCT_NAME "Reel Tease"
+    BUNDLE_ID com.sweetspot-tools.reeltease)
+juce_generate_juce_header(ReelTease)
+
+target_sources(ReelTease PRIVATE app/Main.cpp)
+target_compile_definitions(ReelTease PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:ReelTease,JUCE_PRODUCT_NAME>"
+    JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
+target_link_libraries(ReelTease PRIVATE
+    reel_tease_core
+    juce::juce_gui_basics
+    juce::juce_audio_utils
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+
+enable_testing()
+add_subdirectory(tests)
