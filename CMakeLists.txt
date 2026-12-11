@@ -45,6 +45,12 @@ target_link_libraries(reel_tease_persistence
     PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags)
 
+add_library(reel_tease_export STATIC export/M3uExporter.cpp)
+target_include_directories(reel_tease_export PUBLIC export)
+target_link_libraries(reel_tease_export PUBLIC reel_tease_core juce::juce_core
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+
 add_library(reel_tease_ui STATIC
     ui/ReelTeaseLookAndFeel.cpp
     ui/CapacityBar.cpp
@@ -54,7 +60,7 @@ add_library(reel_tease_ui STATIC
     ui/MainComponent.cpp)
 target_include_directories(reel_tease_ui PUBLIC ui)
 target_link_libraries(reel_tease_ui PUBLIC
-    reel_tease_core reel_tease_files fairy_juce_ui::fairy_juce_ui
+    reel_tease_core reel_tease_files reel_tease_export fairy_juce_ui::fairy_juce_ui
     juce::juce_gui_basics juce::juce_audio_utils
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 

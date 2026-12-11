@@ -5,6 +5,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ArrangementChooser.h"
+#include "M3uExporter.h"
 #include "AudioFileInspector.h"
 #include "ProjectController.h"
 #include "ReelTeaseLookAndFeel.h"
@@ -32,6 +33,7 @@ public:
 private:
     void projectChanged();
     void addTracks();
+    void exportPlaylists();
     void importFiles(std::vector<juce::File>);
 
     ReelTeaseLookAndFeel lookAndFeel;
@@ -41,6 +43,7 @@ private:
     SideListComponent sideA, sideB, unplaced;
     ArrangementChooser chooser;
     juce::TextButton addButton { "Add tracks" };
+    juce::TextButton exportButton { "Export M3U8" };
     juce::TextButton undoButton { "Undo" };
     juce::TextButton redoButton { "Redo" };
     fairy_juce::WearLayer background { fairy_juce::WearLayer::Layer::Background };

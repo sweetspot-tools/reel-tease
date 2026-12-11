@@ -2,7 +2,18 @@
 
 Reel Tease is a cross-platform desktop application for arranging audio tracks across cassette sides, preparing their levels for a measured tape chain, playing them to a selected audio interface, and calibrating the interface–deck–cassette path.
 
-The project is in approved design and planning. Product code has not started.
+Milestone A (the cassette planner) is implemented: import audio files, see side durations against the tape, get arrangement proposals (keep order, balance, fill A, free order), reorder by drag and drop or Alt+arrows with undo, set the pause after each track, save versioned projects, and export one M3U8 per side. M3U8 keeps the order only; it cannot carry gain or custom silence. Playback, metering, level preparation and calibration are the next milestones.
+
+## Build
+
+```bash
+git clone --recursive https://github.com/sweetspot-tools/reel-tease.git
+cmake -S reel-tease -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Linux needs the usual JUCE development packages (ALSA, FreeType, X11, GL); see `.github/workflows/build.yml` for the list. A headless run of the tests needs a display (`xvfb-run`).
 
 ## Documentation
 
@@ -12,6 +23,6 @@ The project is in approved design and planning. Product code has not started.
 - `docs/superpowers/plans/2026-12-02-reel-tease-prepare-for-tape.md` — Milestone C: transparent program preparation
 - `docs/superpowers/plans/2026-12-01-reel-tease-calibration.md` — Milestone D: calibration and 1.0
 
-## Intended stack
+## Stack
 
 C++20, CMake, JUCE 8, Catch2, AGPL-3.0. Targets: Linux, Windows, and macOS.

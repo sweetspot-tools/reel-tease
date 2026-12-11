@@ -39,11 +39,12 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &undoButton, &redoButton })
+                                                             &exportButton, &undoButton, &redoButton })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
     addButton.onClick = [this] { addTracks(); };
+    exportButton.onClick = [this] { exportPlaylists(); };
     undoButton.onClick = [this] { controller.undo(); };
     redoButton.onClick = [this] { controller.redo(); };
     state.selectionChanged = [this] {
@@ -87,6 +88,8 @@ void MainComponent::resized()
     auto area = getLocalBounds().reduced(14, 0);
     auto header = area.removeFromTop(44);
     header.removeFromRight(110);
+    exportButton.setBounds(header.removeFromRight(100).withSizeKeepingCentre(100, 24));
+    header.removeFromRight(6);
     redoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
     header.removeFromRight(6);
     undoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
@@ -137,6 +140,31 @@ void MainComponent::addTracks()
                                  for (const auto& f : fc.getResults())
                                      files.push_back(f);
                                  importFiles(std::move(files));
+                             });
+}
+
+void MainComponent::exportPlaylists()
+{
+    fileChooser = std::make_unique<juce::FileChooser>("Export M3U8 playlists to...", juce::File());
+    fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                             [this](const juce::FileChooser& fc) {
+                                 const auto dir = fc.getResult();
+                                 if (dir == juce::File())
+                                     return;
+                                 const auto name = controller.project().name.empty() ? std::string("cassette")
+                                                                                     : controller.project().name;
+                                 const auto result = exportM3u8(controller.project(), dir, name);
+                                 juce::String text;
+                                 if (!result.ok)
+                                     text = juce::String::fromUTF8(result.error.c_str());
+                                 else
+                                     text = juce::String(static_cast<int>(result.written.size())) + " playlist(s) written to " +
+                                            dir.getFullPathName() + ".";
+                                 for (const auto& w : result.warnings)
+                                     text << "\n- " << juce::String::fromUTF8(w.c_str());
+                                 juce::AlertWindow::showMessageBoxAsync(result.ok ? juce::MessageBoxIconType::InfoIcon
+                                                                                  : juce::MessageBoxIconType::WarningIcon,
+                                                                        "Export M3U8", text);
                              });
 }
 
