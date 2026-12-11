@@ -1,0 +1,207 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+#include "ProjectController.h"
+
+using namespace reeltease;
+
+namespace
+{
+// Side A: tracks 1,2,3 (10 s each, pauses 1,2,3 s). Side B: 4,5. Unplaced: 6.
+CassetteProject sample()
+{
+    CassetteProject p;
+    const auto add = [&p](std::vector<Track>& into, double pause) {
+        Track t;
+        t.id = p.allocateTrackId();
+        t.title = "t" + std::to_string(t.id.value);
+        t.duration = Duration::fromSeconds(10);
+        t.transition.pause = Duration::fromSeconds(pause);
+        into.push_back(t);
+    };
+    add(p.sideA.tracks, 1);
+    add(p.sideA.tracks, 2);
+    add(p.sideA.tracks, 3);
+    add(p.sideB.tracks, 4);
+    add(p.sideB.tracks, 5);
+    add(p.unplaced, 6);
+    return p;
+}
+
+std::vector<std::uint64_t> ids(const std::vector<Track>& tracks)
+{
+    std::vector<std::uint64_t> v;
+    for (const auto& t : tracks)
+        v.push_back(t.id.value);
+    return v;
+}
+
+using V = std::vector<std::uint64_t>;
+constexpr TrackId id(std::uint64_t v) { return TrackId { v }; }
+} // namespace
+
+TEST_CASE("drag within a side: the track ends up at the destination index", "[side-list]")
+{
+    ProjectController c(sample());
+    // Index is the position the track has once it has been taken out and put back.
+    REQUIRE(c.moveTrack(id(1), { ListId::SideA, 2 }));
+    CHECK(ids(c.project().sideA.tracks) == V { 2, 3, 1 });
+    REQUIRE(c.moveTrack(id(1), { ListId::SideA, 0 }));
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 2, 3 });
+    REQUIRE(c.moveTrack(id(2), { ListId::SideA, 99 })); // clamped to the end
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 3, 2 });
+}
+
+TEST_CASE("dropping a track where it already is changes nothing and is not an undo step", "[side-list]")
+{
+    ProjectController c(sample());
+    CHECK_FALSE(c.moveTrack(id(2), { ListId::SideA, 1 }));
+    CHECK_FALSE(c.canUndo());
+    CHECK_FALSE(c.moveTrack(id(99), { ListId::SideA, 0 })); // unknown track
+    CHECK_FALSE(c.canUndo());
+}
+
+TEST_CASE("drag between sides and from or to the unplaced list", "[side-list]")
+{
+    ProjectController c(sample());
+    REQUIRE(c.moveTrack(id(2), { ListId::SideB, 1 }));
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 3 });
+    CHECK(ids(c.project().sideB.tracks) == V { 4, 2, 5 });
+
+    REQUIRE(c.moveTrack(id(6), { ListId::SideA, 0 }));
+    CHECK(ids(c.project().unplaced).empty());
+    CHECK(ids(c.project().sideA.tracks) == V { 6, 1, 3 });
+
+    REQUIRE(c.moveTrack(id(3), { ListId::Unplaced, 0 }));
+    CHECK(ids(c.project().unplaced) == V { 3 });
+    CHECK(c.project().sideA.tracks.size() + c.project().sideB.tracks.size() + c.project().unplaced.size() == 6);
+    CHECK_NOTHROW(c.project().validate());
+}
+
+TEST_CASE("keyboard equivalents: up, down, other side", "[side-list]")
+{
+    ProjectController c(sample());
+    REQUIRE(c.moveUp(id(3)));
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 3, 2 });
+    CHECK_FALSE(c.moveUp(id(1))); // already first
+    REQUIRE(c.moveDown(id(1)));
+    CHECK(ids(c.project().sideA.tracks) == V { 3, 1, 2 });
+    CHECK_FALSE(c.moveDown(id(2))); // already last
+
+    // To the other side at the same position (clamped), so the row stays where the eye expects it.
+    REQUIRE(c.moveToOtherSide(id(1)));
+    CHECK(ids(c.project().sideA.tracks) == V { 3, 2 });
+    CHECK(ids(c.project().sideB.tracks) == V { 4, 1, 5 });
+    REQUIRE(c.moveToOtherSide(id(2))); // index 1 on A, so index 1 on B
+    CHECK(ids(c.project().sideB.tracks) == V { 4, 2, 1, 5 });
+    REQUIRE(c.moveToOtherSide(id(2))); // back; index 1 is clamped to the end of the shorter side A
+    CHECK(ids(c.project().sideA.tracks) == V { 3, 2 });
+
+    CHECK_FALSE(c.moveToOtherSide(id(6))); // unplaced tracks have no "other side"
+}
+
+TEST_CASE("every command is one undo step and redo replays it", "[side-list]")
+{
+    ProjectController c(sample());
+    const auto start = c.project();
+    c.moveTrack(id(1), { ListId::SideB, 0 });
+    c.setPause(id(4), Duration::fromSeconds(7));
+    c.moveDown(id(1));
+
+    REQUIRE(c.undo());
+    CHECK(c.project().sideB.tracks[0].id.value == 1);
+    CHECK(c.project().sideB.tracks[1].transition.pause == Duration::fromSeconds(7)); // setPause still in place
+    REQUIRE(c.undo());
+    CHECK(c.project().sideB.tracks[1].transition.pause == Duration::fromSeconds(4));
+    REQUIRE(c.undo());
+    CHECK(ids(c.project().sideA.tracks) == ids(start.sideA.tracks));
+    CHECK(ids(c.project().sideB.tracks) == ids(start.sideB.tracks));
+    CHECK_FALSE(c.canUndo());
+    CHECK_FALSE(c.undo());
+
+    REQUIRE(c.redo());
+    REQUIRE(c.redo());
+    REQUIRE(c.redo());
+    CHECK_FALSE(c.canRedo());
+    CHECK(ids(c.project().sideB.tracks) == V { 4, 1, 5 });
+}
+
+TEST_CASE("a new command after undo drops the redo history", "[side-list]")
+{
+    ProjectController c(sample());
+    c.moveTrack(id(1), { ListId::SideB, 0 });
+    c.undo();
+    REQUIRE(c.canRedo());
+    c.moveTrack(id(2), { ListId::SideB, 0 });
+    CHECK_FALSE(c.canRedo());
+}
+
+TEST_CASE("the pause belongs to its track and follows it", "[side-list]")
+{
+    ProjectController c(sample());
+    // Track 2 has a 2 s pause. Moving it keeps the 2 s whichever side it lands on.
+    REQUIRE(c.moveTrack(id(2), { ListId::SideB, 0 }));
+    CHECK(c.project().findTrack(id(2))->transition.pause == Duration::fromSeconds(2));
+
+    // The pause of the track that ends a side is kept but not played or counted.
+    REQUIRE(c.moveTrack(id(3), { ListId::SideB, 99 })); // track 3 (pause 3 s) becomes last of B
+    const auto& b = c.project().sideB;
+    REQUIRE(b.tracks.back().id == id(3));
+    CHECK(b.tracks.back().transition.pause == Duration::fromSeconds(3));
+    // B = 2, 4, 5, 3 → 40 s of music + pauses of 2, 4, 5 (not 3's).
+    CHECK(sideDuration(b) == Duration::fromSeconds(40 + 2 + 4 + 5));
+
+    // Put a track after it: its pause counts again.
+    REQUIRE(c.moveTrack(id(1), { ListId::SideB, 99 }));
+    CHECK(sideDuration(c.project().sideB) == Duration::fromSeconds(50 + 2 + 4 + 5 + 3));
+}
+
+TEST_CASE("setPause edits one track and rejects nothing silently", "[side-list]")
+{
+    ProjectController c(sample());
+    REQUIRE(c.setPause(id(1), Duration::fromSeconds(3.5)));
+    CHECK(c.project().findTrack(id(1))->transition.pause == Duration::fromSeconds(3.5));
+    CHECK_FALSE(c.setPause(id(1), Duration::fromSeconds(3.5))); // unchanged: no history entry
+    CHECK_FALSE(c.setPause(id(99), Duration::fromSeconds(1)));
+}
+
+TEST_CASE("applying an arrangement candidate is one undo step", "[side-list]")
+{
+    ProjectController c(sample());
+    ArrangementCandidate candidate;
+    candidate.sideA = { id(1), id(2) };
+    candidate.sideB = { id(3), id(4), id(5), id(6) };
+    REQUIRE(c.applyArrangement(candidate));
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 2 });
+    CHECK(ids(c.project().sideB.tracks) == V { 3, 4, 5, 6 });
+    REQUIRE(c.undo());
+    CHECK(ids(c.project().sideA.tracks) == V { 1, 2, 3 });
+    CHECK(ids(c.project().unplaced) == V { 6 });
+}
+
+TEST_CASE("listeners hear every change, including undo", "[side-list]")
+{
+    ProjectController c(sample());
+    int calls = 0;
+    c.addListener([&calls] { ++calls; });
+    c.moveUp(id(2));
+    c.undo();
+    c.redo();
+    CHECK(calls == 3);
+    c.moveUp(id(2)); // already first after the redo: refused, no change, no call
+    CHECK(calls == 3);
+}
+
+TEST_CASE("added tracks go to the unplaced list with fresh ids", "[side-list]")
+{
+    ProjectController c(sample());
+    Track t;
+    t.title = "new";
+    t.duration = Duration::fromSeconds(30);
+    const auto added = c.addTrack(t);
+    CHECK(added.value == 7);
+    CHECK(ids(c.project().unplaced) == V { 6, 7 });
+    CHECK(c.undo());
+    CHECK(ids(c.project().unplaced) == V { 6 });
+}

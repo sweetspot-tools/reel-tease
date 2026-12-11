@@ -3,7 +3,8 @@ add_executable(reel_tease_tests
     test_project_model.cpp
     test_arrangement.cpp
     test_audio_file_inspector.cpp
-    test_project_document.cpp)
+    test_project_document.cpp
+    test_side_list_model.cpp)
 target_link_libraries(reel_tease_tests PRIVATE reel_tease_core reel_tease_files reel_tease_persistence Catch2::Catch2WithMain)
 target_compile_definitions(reel_tease_tests PRIVATE REEL_TEASE_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 

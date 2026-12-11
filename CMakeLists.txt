@@ -19,7 +19,8 @@ add_library(reel_tease_core STATIC
     core/TapeSide.cpp
     core/CassetteProject.cpp
     core/Arrangement.cpp
-    core/ArrangementStrategies.cpp)
+    core/ArrangementStrategies.cpp
+    core/ProjectController.cpp)
 target_include_directories(reel_tease_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
 
 # File inspection and analysis cache: JUCE audio formats, no audio devices.
