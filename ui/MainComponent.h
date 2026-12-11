@@ -30,11 +30,12 @@ public:
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
 
+    void importFiles(std::vector<juce::File>); // also used by the file chooser
+
 private:
     void projectChanged();
     void addTracks();
     void exportPlaylists();
-    void importFiles(std::vector<juce::File>);
 
     ReelTeaseLookAndFeel lookAndFeel;
     ProjectController controller;
