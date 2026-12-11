@@ -10,7 +10,13 @@ const juce::Colour aluminiumText { 0xff1a1a1c };
 bool isLit(const juce::Button& b) { return b.getClickingTogglesState() && b.getToggleState(); }
 } // namespace
 
-ReelTeaseLookAndFeel::ReelTeaseLookAndFeel() = default;
+ReelTeaseLookAndFeel::ReelTeaseLookAndFeel()
+{
+    // Message boxes (export result, errors) in the rack colours.
+    setColour(juce::AlertWindow::backgroundColourId, fairy_juce::colours::panel);
+    setColour(juce::AlertWindow::textColourId, fairy_juce::colours::white);
+    setColour(juce::AlertWindow::outlineColourId, fairy_juce::colours::white);
+}
 
 void ReelTeaseLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour&,
                                                 bool highlighted, bool down)
