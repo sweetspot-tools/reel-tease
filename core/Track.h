@@ -1,0 +1,35 @@
+#pragma once
+
+#include <compare>
+#include <cstdint>
+#include <string>
+
+#include "Duration.h"
+
+namespace reeltease
+{
+// Identity of a track inside a project. Allocated by the project, never derived from the file name or path.
+struct TrackId
+{
+    std::uint64_t value = 0;
+    constexpr auto operator<=>(const TrackId&) const noexcept = default;
+};
+
+// Settings of the transition that follows a track. The pause belongs to the preceding track.
+struct TransitionSettings
+{
+    Duration pause = Duration::fromSeconds(2.0);
+    Duration previewTail = Duration::fromSeconds(10.0);  // end of this track, played in a transition preview
+    Duration previewIntro = Duration::fromSeconds(10.0); // start of the next track
+};
+
+struct Track
+{
+    TrackId id;
+    std::string path; // as the user added it; resolved on load
+    std::string title;
+    std::string artist;
+    Duration duration;
+    TransitionSettings transition; // "pause after this track"
+};
+} // namespace reeltease

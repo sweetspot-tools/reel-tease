@@ -15,7 +15,9 @@ add_subdirectory(vendors/fairy-juce-ui)
 
 # Pure engine: no GUI, no audio device.
 add_library(reel_tease_core STATIC
-    core/Product.cpp)
+    core/Product.cpp
+    core/TapeSide.cpp
+    core/CassetteProject.cpp)
 target_include_directories(reel_tease_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
 
 juce_add_gui_app(ReelTease
