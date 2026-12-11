@@ -28,6 +28,7 @@ MainComponent::MainComponent(CassetteProject project)
       cache(&sharedCache())
 {
     setLookAndFeel(&lookAndFeel);
+    juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel); // message boxes and menus are top-level windows
     setWantsKeyboardFocus(true);
 
     for (auto* w : { &background, &tape })
@@ -60,6 +61,7 @@ MainComponent::MainComponent(CassetteProject project)
 MainComponent::~MainComponent()
 {
     job.cancel();
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
 
