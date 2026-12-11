@@ -4,3 +4,6 @@
 [submodule "vendors/Catch2"]
 	path = vendors/Catch2
 	url = https://github.com/catchorg/Catch2.git
+[submodule "vendors/fairy-juce-ui"]
+	path = vendors/fairy-juce-ui
+	url = /srv/http/sweetspot-tools/fairy-juce-ui

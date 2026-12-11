@@ -9,6 +9,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_subdirectory(vendors/JUCE)
 add_subdirectory(vendors/Catch2)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/vendors/Catch2/extras)
+include(CTest)
+include(Catch)
+add_subdirectory(vendors/fairy-juce-ui)
 
 # Pure engine: no GUI, no audio device.
 add_library(reel_tease_core STATIC
@@ -34,5 +37,4 @@ target_link_libraries(ReelTease PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
-enable_testing()
 add_subdirectory(tests)
