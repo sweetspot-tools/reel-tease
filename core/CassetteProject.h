@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+#include <string>
 #include <vector>
 
 #include "TapeSide.h"
@@ -9,6 +11,11 @@ namespace reeltease
 {
 struct CassetteProject
 {
+    std::string name;
+    // Preset snapshots embedded in the project, by kind ("interface", "deck", "cassette"): opaque JSON text whose
+    // content is defined with the presets themselves. They travel with the project so it reopens the same anywhere.
+    std::map<std::string, std::string> presets;
+
     TapeSide sideA;
     TapeSide sideB;
     std::vector<Track> unplaced;

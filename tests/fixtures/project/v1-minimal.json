@@ -1,0 +1,21 @@
+{
+  "format": "reel-tease-project",
+  "version": 1,
+  "name": "night drive",
+  "nextTrackId": 4,
+  "sides": {
+    "A": { "capacityMicros": 2700000000, "preRollMicros": 5000000, "postRollMicros": 3000000, "tracks": [1, 2] },
+    "B": { "capacityMicros": 2700000000, "preRollMicros": 0, "postRollMicros": 0, "tracks": [] }
+  },
+  "unplaced": [3],
+  "tracks": [
+    { "id": 1, "path": "audio/golden-brown.flac", "absolutePath": "/nonexistent/golden-brown.flac", "title": "Golden Brown", "artist": "The Stranglers",
+      "durationMicros": 207250001, "pauseMicros": 2000000, "previewTailMicros": 10000000, "previewIntroMicros": 10000000,
+      "fileSizeBytes": 123456, "fileModifiedMillis": 1700000000000 },
+    { "id": 2, "path": "audio/spellbound.flac", "absolutePath": "/nonexistent/spellbound.flac", "title": "Spellbound", "artist": "Siouxsie",
+      "durationMicros": 198000000, "pauseMicros": 3500000, "previewTailMicros": 10000000, "previewIntroMicros": 10000000 },
+    { "id": 3, "path": "audio/atmosphere.flac", "absolutePath": "/nonexistent/atmosphere.flac", "title": "Atmosphere", "artist": "Joy Division",
+      "durationMicros": 250000000, "pauseMicros": 4000000, "previewTailMicros": 10000000, "previewIntroMicros": 10000000 }
+  ],
+  "presets": { "cassette": { "name": "TDK SA 90", "type": "II" } }
+}

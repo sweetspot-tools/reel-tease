@@ -35,6 +35,15 @@ target_link_libraries(reel_tease_files
     PUBLIC reel_tease_core juce::juce_audio_formats
     PRIVATE juce::juce_recommended_config_flags)
 
+# Versioned project files: JSON through juce_core, no GUI and no audio devices.
+add_library(reel_tease_persistence STATIC
+    persistence/ProjectDocument.cpp)
+target_include_directories(reel_tease_persistence PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/persistence)
+target_compile_definitions(reel_tease_persistence PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(reel_tease_persistence
+    PUBLIC reel_tease_core juce::juce_core
+    PRIVATE juce::juce_recommended_config_flags)
+
 juce_add_gui_app(ReelTease
     COMPANY_NAME "Sweetspot Tools"
     PRODUCT_NAME "Reel Tease"
