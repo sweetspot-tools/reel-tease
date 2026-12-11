@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Reel Tease: Arrange (Fairy Tapes rack)</title>
+<html><head><meta charset="utf-8"><title>Reel Tease (Fairy Tapes rack)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zeyada&family=Rock+Salt&family=Homemade+Apple&display=swap" rel="stylesheet">
 <style>
@@ -272,7 +272,7 @@ LY=layers();addWear(LY.wear,0x51,false);screws(LY.screw);
 
 /* header */
 /* header */
-txt('REEL TEASE',34,58,38,W,'start',900,svg,true);
+var HTITLE=txt('REEL TEASE',34,58,38,W,'start',900,svg,true);
 txt('FAIRY TAPES',36,78,11,DIMW,'start',700);
 
 /* helpers copied verbatim from stripper_rack.html: box, btn, choice, toggle */
@@ -307,6 +307,34 @@ function choice(cx,cy,label,on,cb,w){w=w||34;var h=20,x=cx-w/2,y=cy-h/2;
   g._paint(on);g.addEventListener('click',function(){cb(g);});return g;
 }
 function toggle(g){g._on=!g._on;g._paint(g._on);}
+
+/* knob (verbatim, lines 337-362) */
+/* knob: black cap, yellow ring, tick dots, end labels, yellow pointer */
+function knob(cx,cy,label,v,lo,hi,sub,opt){
+  opt=opt||{};var R=opt.r||19;
+  var g=el('g',{style:'cursor:ns-resize'});
+  /* the printed scale (dots and end values) lives on the panel layer, below the wear: tape and scratches can cover it; it dims with its module */
+  var sg=el('g',{transform:'translate(0,'+OFFY+')'},LY.scale);sg.style.transition='opacity .15s';if(CUR){(CUR._x=CUR._x||[]).push(sg);}
+  for(var i=0;i<=10;i++){var a=polar(cx,cy,R+9,225-270*i/10);el('circle',{cx:a[0],cy:a[1],r:i%5===0?1.9:1.2,fill:W},sg);}
+  var ex0=(R+9)*0.7071,ey0=cy+ex0+3.5;txt(lo,cx-ex0-6,ey0,8,W,'end',700,sg);txt(hi,cx+ex0+6,ey0,8,W,'start',700,sg);
+  var pg=aluKnob(g,cx,cy,R,++CTRL);
+  var hit=el('circle',{cx:cx,cy:cy,r:R+14,fill:'transparent'},g);
+  txt(label,cx,cy+R+24,12,W,'middle',800,sg);
+  /* the yellow value readout lives on the panel layer too: scratches, stains and tape lie over it (clicks still reach it, see wear()) */
+  var vg=el('g',{transform:'translate(0,'+OFFY+')'},LY.scale);vg.style.transition='opacity .15s';if(CUR){(CUR._x=CUR._x||[]).push(vg);}
+  var subT=txt(sub||'',cx,cy+R+39.5,10,AMBL,'middle',700,vg);HWTXT.push([subT,10]);
+  function draw(){
+    var ang=225-270*v;pg.setAttribute('transform','rotate('+(-ang)+' '+cx+' '+cy+')');
+    if(opt.fmt)subT.textContent=opt.fmt(v);
+  }
+  draw();var y0=0,v0=0,drag=false,def=(opt.def!==undefined?opt.def:v);if(opt.api){opt.api.get=function(){return v;};opt.api.set=function(nv){v=nv;draw();};}
+  if(opt.fmt&&opt.fmt.num){subT.style.cursor='text';
+    subT.addEventListener('click',function(e){e.stopPropagation();editText(subT,String(+opt.fmt.num(v).toFixed(2)),function(t){var n=parseNum(t);if(n===null)return;v=solveNorm(opt.fmt,n);draw();},{max:10});});}
+  hit.addEventListener('pointerdown',function(e){drag=true;y0=e.clientY;v0=v;hit.setPointerCapture(e.pointerId);});
+  hit.addEventListener('pointermove',function(e){if(!drag)return;v=Math.max(0,Math.min(1,v0+(y0-e.clientY)/(e.shiftKey?2000:200)));draw();});
+  hit.addEventListener('pointerup',function(){drag=false;});
+  hit.addEventListener('dblclick',function(){v=def;draw();});
+}
 
 /* LED row helpers (verbatim) */
 var LX=760,STEP=13,N=15;
@@ -350,9 +378,64 @@ function fitTapes(){STRIPS.forEach(function(S){var t=S.t,fam="'"+TAPEFONT+"',cur
 function excl(items,sel,x,y,w,gap,on){var bs=[],cx=x;
   items.forEach(function(it,i){var ww=it[1]||w;cx+=ww/2;var b=choice(cx,y,it[0],i===sel,function(){if(on&&on(i)===false)return;bs.forEach(function(o,j){o._on=(j===i);o._paint(o._on);});},ww);bs.push(b);cx+=ww/2+gap;});return bs;}
 
-/* ---- top bar: three views (exclusive choice, ARRANGE lit) ---- */
-T('CASSETTE PLANNER  ·  PLAYBACK DECK',966,46,13,W,'end',700);
-excl([['ARRANGE'],['PREPARE'],['CALIBRATE']],0,682,70,92,6);
+/* ===================== view machinery =====================
+   Every view owns its own box layer, silkscreen layer and control group; the wear, the screws and the header are shared.
+   LY is swapped while a view is drawn, so box()/T()/btn() put their parts into that view. Hidden views are display:none. */
+var LY0=LY,VW=[],VCUR=null,VNOW='arrange',LASTFRONT='arrange';
+function beginView(vis,reuse){
+  var v={vis:vis};
+  if(reuse){v.box=LY0.box;v.scale=LY0.scale;}
+  else{v.box=el('g',{},ROOT);v.scale=el('g',{},ROOT);ROOT.insertBefore(v.box,LY0.wear);ROOT.insertBefore(v.scale,LY0.wear);}
+  v.ctl=el('g',{},ROOT);v.els=[v.box,v.scale,v.ctl];
+  LY={box:v.box,scale:v.scale,wear:LY0.wear,screw:LY0.screw};CUR=v.ctl;VCUR=v.ctl;VW.push(v);return v;}
+function endView(){CUR=null;VCUR=null;}
+/* module group inside the current view (dims with its IN button, see reg/paint/byp of the Stripper) */
+function sub(){var g=document.createElementNS(NS,'g');g.style.transition='opacity .15s';VCUR.appendChild(g);CUR=g;return g;}
+function endSub(){CUR=VCUR;}
+/* silkscreen text that follows its module when it dims */
+function ST(s,x,y,sz,col,anchor,w,hv){var lg=el('g',{},LY.scale);lg.style.transition='opacity .15s';if(CUR)(CUR._x=CUR._x||[]).push(lg);var t=txt(s,x,y,sz,col,anchor,w,lg);if(hv)HWTXT.push([t,sz]);return t;}
+/* exclusive-choice button with its own height and text size (copy of choice(), for the big FULL CALIBRATION / STOP buttons) */
+function bigChoice(cx,cy,label,on,cb,w,h,fs,faceCol){var x=cx-w/2,y=cy-h/2;
+  var g=el('g',{style:'cursor:pointer'});
+  var bi=++CTRL;aluBtnGap(g,x,y,w,h,bi);var ps=pressShadow(g,x,y,w,h,2);
+  var r=el('rect',{x:x,y:y,width:w,height:h,rx:2,stroke:'#b8b8bb'},ps.face);aluBtnOverlay(ps.face,x,y,w,h,bi);
+  var t=txt(label,cx,cy+fs*.36,fs,'#1a1a1c','middle',900,ps.face);
+  g._on=on;g._paint=function(o){r.setAttribute('fill',o?AMBL:(faceCol||'#9a9ca1'));t.setAttribute('fill',o?'#2a1d05':'#1a1a1c');ps.paint(o);};
+  g._paint(on);g.addEventListener('click',function(){cb(g);});return g;
+}
+function disable(b,o){b.style.opacity=o||.32;b.style.pointerEvents='none';}
+var VALIDV=['arrange','prepare','calibrate','settings'],HB=[];
+function setView(n){
+  if(VALIDV.indexOf(n)<0)n='arrange';
+  VNOW=n;if(n!=='settings')LASTFRONT=n;
+  VW.forEach(function(v){var on=v.vis.indexOf(n)>=0;v.els.forEach(function(e){e.style.display=on?'':'none';});});
+  HB.forEach(function(b,i){b._on=(VALIDV[i]===n);b._paint(b._on);});
+  HTITLE.textContent=n==='settings'?'SETTINGS':'REEL TEASE';
+  HSUB.textContent=n==='settings'?'REEL TEASE  ·  CASSETTE PLANNER  ·  PLAYBACK DECK':'CASSETTE PLANNER  ·  PLAYBACK DECK';
+  svg.setAttribute('aria-label','Reel Tease, '+n.charAt(0).toUpperCase()+n.slice(1)+' view, Fairy Tapes rack panel');
+  fitTapes();
+  try{var q=location.search.replace(/[?&]view=\w*/,'').replace(/^&/,'?');q+=(q?'&':'?')+'view='+n;history.replaceState(null,'',location.pathname+q+location.hash);}catch(e){}
+}
+function hlink(label,x,wd,tip,to,col){var g=el('g',{style:'cursor:pointer'});el('title',{},g).textContent=tip;
+  el('rect',{x:x-wd,y:66,width:wd+2,height:18,fill:'transparent'},g);txt(label,x,78,11,col||DIMW,'end',700,g);
+  if(to)g.addEventListener('click',function(){setView(to==='front'?LASTFRONT:to);});return g;}
+
+/* ---- header (shared): subtitle; the three view buttons and the SETTINGS link on the front; tab + BACK on the back panel ---- */
+beginView(VALIDV,false);
+var HSUB=T('CASSETTE PLANNER  ·  PLAYBACK DECK',966,46,13,W,'end',700);
+endView();
+beginView(['arrange','prepare','calibrate'],false);
+[['ARRANGE','arrange'],['PREPARE','prepare'],['CALIBRATE','calibrate']].forEach(function(a,i){
+  HB.push(choice(632+i*98,70,a[0],i===0,function(){setView(a[1]);},92));});
+hlink('SETTINGS  →',966,84,'Turn the panel around: audio device, presets, deck control','settings');
+endView();
+beginView(['settings'],false);
+hlink('SETTINGS',900,60,'',null,W);
+hlink('←  BACK',966,70,'Back to the front panel','front');
+endView();
+
+/* ======================= ARRANGE ======================= */
+beginView(['arrange'],true);
 
 /* ---- service strip ---- */
 box(24,94,952,54,'SESSION','bottom');
@@ -434,6 +517,264 @@ box(24,544,952,54,'LAYOUT TOOLS','bottom');
   var cx=x+110+30;
   excl([['PRESERVE ORDER',130],['BALANCE SIDES',130],['FILL A FIRST',110],['OPTIMIZE',100]],1,cx,570,0,14);})();
 
+endView();
+
+/* ======================= PREPARE ======================= */
+function sg(n,d){d=d===undefined?1:d;return (n>0?'+':'')+n.toFixed(d);}
+function lin(a,b,unit,dec){return withNum(function(v){return sg(a+v*(b-a),dec)+unit;},function(v){return a+v*(b-a);});}
+/* exclusive choice at explicit centres: items [label,cx,w] */
+function EX(y,items,sel,on){var bs=[];items.forEach(function(it,i){bs.push(choice(it[1],y,it[0],i===sel,function(){bs.forEach(function(o,j){o._on=(j===i);o._paint(o._on);});if(on)on(i);},it[2]));});return bs;}
+function vsep(x,y0,y1){el('path',{d:'M'+x+' '+y0+' V'+y1,stroke:DIMW,'stroke-width':1,opacity:.22},LY.scale);}
+function hsep(x0,x1,y,o){el('path',{d:'M'+x0+' '+y+' H'+x1,stroke:DIMW,'stroke-width':1,opacity:o||.22},LY.scale);}
+
+beginView(['prepare'],false);
+/* ---- flow and trim controls ---- */
+box(24,94,952,62,'FLOW','bottom');
+T('ANALYZE  →  PREPARE  →  PLAY TO TAPE',40,112,9,DIMW,'start',700);
+EX(130,[['ANALYZE',78,76],['PREPARE ALL',186,96],['APPLY ALL',300,88]],2);
+T('→',127,134,12,DIMW,'middle',800);T('→',245,134,12,DIMW,'middle',800);
+vsep(358,106,146);
+T('INTENSITY',372,112,9,DIMW,'start',700);
+EX(130,[['GENTLE',401,58],['NORMAL',462,58],['STRONG',523,58]],1);
+vsep(566,106,146);
+T('LEVEL-MATCHED  A / B',580,112,9,DIMW,'start',700);
+EX(130,[['ORIGINAL',616,72],['PREPARED',691,72]],1);
+vsep(740,106,146);
+T('TRIM TARGET',754,112,9,DIMW,'start',700);
+var trimV=HV('-16.0',892,112,13,'end');
+EX(130,[['PEAK',774,40],['RMS',817,40],['LUFS-I',866,52]],2,function(i){trimV.textContent=['-1.0 dBFS','-18.0 dB','-16.0 LU'][i];});
+trimV.textContent='-16.0 LU';
+vsep(906,106,146);
+var linkB=btn(930,124,'LINKED',true,function(b){toggle(b);});
+
+/* ---- track table ---- */
+var TK=[
+ ['A','1','Golden Brown','The Stranglers','3:27',-14.2,-16.0,-1.8,-0.4,'READY',-2.4,3.4,true, {g:-1.8,t:0,gl:0,d:0,pk:0}],
+ ['A','2','Spellbound','Siouxsie','3:18',-12.6,-16.0,-3.4,-0.1,'ADAPT',-2.0,2.8,false,{g:-3.4,t:1.0,gl:1.2,d:0,pk:0}],
+ ['A','3','Atmosphere','Joy Division','4:10',-19.8,-16.0,3.8,-1.2,'READY',-1.7,4.1,true, {g:3.8,t:0,gl:0,d:0,pk:0}],
+ ['A','4','Ghost Rider','Suicide','2:34',-11.4,-16.0,-4.6,-0.2,'FINISH',-2.2,2.6,true, {g:-4.6,t:-0.5,gl:2.0,d:25,pk:1.4}],
+ ['B','1','A Forest','The Cure','5:54',-17.1,-16.0,1.1,-0.8,'READY',-2.8,3.9,true, {g:1.1,t:0,gl:0,d:0,pk:0}],
+ ['B','2','Marian','The Sisters of Mercy','5:42',-13.8,-16.0,-2.2,-0.3,'ADAPT',-2.1,3.0,true, {g:-2.2,t:1.5,gl:1.0,d:0,pk:0}],
+ ['B','3','All Cats Are Grey','The Cure','5:28',-16.4,-16.0,0.4,-0.9,'READY',-2.5,3.5,true, {g:0.4,t:0,gl:0,d:0,pk:0}],
+ ['B','4','In the Flat Field','Bauhaus','5:00',-9.8,-16.0,-6.2,0.6,'WARNING',0.4,-0.6,true, {g:-6.2,t:1.0,gl:1.8,d:20,pk:2.0}]];
+box(24,166,952,156,'TRACK TABLE','bottom');
+T('LUFS-I',420,176,9,DIMW,'middle',700);T('ESTIMATED AT THE DECK',773,176,9,DIMW,'middle',700);
+[['SIDE',38,'start'],['#',68,'start'],['TITLE',84,'start'],['ARTIST',196,'start'],['TIME',322,'end'],['MEASURED',388,'end'],['SUGGESTED',462,'end'],['GAIN',522,'end'],['TP SRC',582,'end'],['CLASS',596,'start'],['DECK VU',740,'end'],['MARGIN',806,'end'],['TRIM',828,'start']].forEach(function(h){T(h[0],h[1],187,9,DIMW,h[2],700);});
+T('→',402,187,10,DIMW,'middle',800);
+hsep(36,964,192,.4);
+function rowY(i){return 206+i*14+(i>=4?8:0);}
+var SEL=7,selHL=el('rect',{x:33,y:rowY(7)-11,width:934,height:13.5,rx:3,fill:'none',stroke:AMBL,'stroke-width':1,opacity:.7},LY.scale);
+var APIS={gain:{},tone:{},glue:{},dens:{},pk:{}},REPL,REPT;
+function selectTrack(i){SEL=i;selHL.setAttribute('y',rowY(i)-11);var t=TK[i],p=t[13];
+  APIS.gain.set((p.g+12)/24);APIS.tone.set((p.t+6)/12);APIS.glue.set(p.gl/4);APIS.dens.set(p.d/100);APIS.pk.set(p.pk/2);
+  REPL.textContent='REPORT · '+t[0]+t[1]+' '+t[2].toUpperCase()+':';
+  var a=['DC 20 Hz','GAIN '+sg(p.g)+' dB'];if(p.t)a.push('TONE '+sg(p.t)+' dB @ 8 kHz');if(p.gl)a.push('GLUE '+p.gl.toFixed(1)+' dB GR');if(p.d)a.push('DENSITY '+p.d+' %');if(p.pk)a.push('PEAK CONTROL '+p.pk.toFixed(1)+' dB'+(p.pk>=2?' (CAP)':''));a.push('CAL OUT -4.0 dB');
+  if(t[9]==='WARNING')a.push('STILL > 0 dBFS');
+  REPT.textContent=a.join('  ·  ');}
+TK.forEach(function(t,i){var y=rowY(i);
+  T(t[0],44,y,11,W,'start',900);T(t[1],70,y,11,W,'start',800);T(t[2],84,y,11,W,'start',800);T(t[3],196,y,9,DIMW,'start',700);T(t[4],322,y,11,W,'end',800);
+  T(t[5].toFixed(1),386,y,11,W,'end',800);HV(t[6].toFixed(1),458,y+1,13,'end');T(sg(t[7]),522,y,11,W,'end',800);
+  T(sg(t[8]),582,y,11,t[8]>0?RED:W,'end',800);
+  el('circle',{cx:602,cy:y-3.5,r:3.2,fill:STC[t[9]],stroke:'#000','stroke-width':.6},LY.scale);T(t[9],610,y,11,t[9]==='WARNING'?RED:W,'start',800);
+  T(sg(t[10]),740,y,11,t[10]>0?RED:W,'end',800);T(sg(t[11])+' dB',806,y,11,t[11]<0?RED:W,'end',800);
+  /* link indicator: two rings overlapping = linked to the group trim, two rings apart (amber) = unlinked */
+  var lc=t[12]?DIMW:AMBL,d=t[12]?3:5.5;
+  el('circle',{cx:834-d/2,cy:y-3.5,r:3.2,fill:'none',stroke:lc,'stroke-width':1.1},LY.scale);el('circle',{cx:834+d/2,cy:y-3.5,r:3.2,fill:'none',stroke:lc,'stroke-width':1.1},LY.scale);
+  T(t[12]?'LINKED':'UNLINKED',846,y,9,t[12]?DIMW:AMBL,'start',800);
+  if(i!==3&&i!==7)hsep(36,964,y+3.5,.14);
+  var hit=el('rect',{x:33,y:y-11,width:934,height:13.5,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){selectTrack(i);});
+});
+
+/* ---- guard: a track clips, playback is blocked until it is fixed or overridden ---- */
+box(24,336,952,30,'PLAYBACK GUARD','bottom');
+el('circle',{cx:44,cy:351,r:4,fill:RED,stroke:'#000','stroke-width':.6},LY.scale);
+T('1 TRACK CLIPS > 0 dBFS — PLAYBACK BLOCKED',56,355,11,RED,'start',800);
+el('circle',{cx:560,cy:351,r:3.4,fill:AMBL,stroke:'#000','stroke-width':.6},LY.scale);
+T('DIGITAL ESTIMATES  ·  ANALOG: NOT CALIBRATED',570,355,10,W,'start',800);
+choice(930,351,'OVERRIDE',false,function(b){toggle(b);},84);
+
+/* ---- advanced chain ---- */
+box(24,376,952,150,'ADVANCED CHAIN','bottom');
+var STG=['DC / SUBSONIC','GAIN','TONE','GLUE','DENSITY','PEAK CONTROL','CAL OUT'],KCY=430;
+STG.forEach(function(nm,i){var x0=40+131*i,kx=x0+82,g=sub();
+  if(i>0)el('path',{d:'M'+(x0-9)+' 394 l4 4 l-4 4',fill:'none',stroke:DIMW,'stroke-width':1.4,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.7},LY.scale);
+  ST(nm,x0+4,398,11,W,'start',800);
+  var K={r:15};
+  if(i===0){ST('20 Hz',kx,KCY+6,14,AMBL,'middle',700,true);ST('HIGH-PASS',kx,KCY+22,9,DIMW,'middle',700);}
+  if(i===1)knob(kx,KCY,'GAIN',.5,'-12','+12','',{r:15,def:.5,fmt:lin(-12,12,' dB',1),api:APIS.gain});
+  if(i===2)knob(kx,KCY,'TILT',.5,'-6','+6','',{r:15,def:.5,fmt:lin(-6,6,' dB',1),api:APIS.tone});
+  if(i===3)knob(kx,KCY,'AMOUNT',0,'0','4','',{r:15,def:0,fmt:lin(0,4,' dB',1),api:APIS.glue});
+  if(i===4)knob(kx,KCY,'AMOUNT',0,'0','100','',{r:15,def:0,fmt:withNum(function(v){return Math.round(v*100)+' %';},function(v){return v*100;}),api:APIS.dens});
+  if(i===5)knob(kx,KCY,'REDUCTION',0,'0','2','',{r:15,def:0,fmt:lin(0,2,' dB',1),api:APIS.pk});
+  if(i===6){ST('-4.0 dB',kx,KCY+6,14,AMBL,'middle',700,true);ST('FROM CALIBRATION',kx,KCY+22,9,DIMW,'middle',700);}
+  endSub();byp(x0+22,KCY,g);});
+hsep(40,960,492,.3);
+var RT0=T('',40,510,10,W,'start',700);REPL=el('tspan',{fill:AMBL,'font-weight':800},RT0);REPT=el('tspan',{dx:12},RT0);
+selectTrack(7);
+endView();
+
+/* ======================= TRANSPORT + LEVEL STRIP (Prepare and Calibrate): transport and meter stay visible while working ======================= */
+beginView(['prepare','calibrate'],false);
+box(24,538,576,60,'TRANSPORT','bottom');
+(function(){var x=40,y=548,cw=150,ch=42;
+  el('rect',{x:x,y:y+3,width:cw,height:ch,rx:5,fill:'#000',opacity:.85,filter:'url(#bs)'});
+  el('rect',{x:x,y:y,width:cw,height:ch,rx:5,fill:ALU.base,stroke:'#4c4c50','stroke-width':1.2});
+  el('rect',{x:x+1,y:y+1,width:cw-2,height:ch-2,rx:4,fill:'none',stroke:'#fff','stroke-width':1,opacity:.07});
+  tapeStrip(x+10,y+3,cw-20,17,-.4,0x5d,'NIGHT DRIVE · A · C90',9,true,null);
+  var wx=x+24,wy=y+23,ww=cw-48,wh=15;
+  el('rect',{x:wx,y:wy,width:ww,height:wh,rx:6,fill:'#08080a',stroke:'#4c4c50','stroke-width':1});
+  [[wx+18,6.8],[wx+ww-18,5.4]].forEach(function(r){el('circle',{cx:r[0],cy:wy+wh/2,r:r[1],fill:'#3a2c20'});el('circle',{cx:r[0],cy:wy+wh/2,r:4.2,fill:'#d4d1c5'});el('circle',{cx:r[0],cy:wy+wh/2,r:2.6,fill:'#08080a'});});
+})();
+HV('1:48',232,568,17,'middle');T('REMAINING',232,583,9,DIMW,'middle',700);
+vsep(268,552,588);
+excl([['STOP',54],['REW',54],['PLAY SIDE',96],['FF',54]],2,292,568,0,10);
+box(612,538,364,60,'LEVEL TO TAPE','bottom');
+LX=640;STEP=12;
+var smL=ledRow(556,'L',dbCol),smR=ledRow(570,'R',dbCol);setLeds(smL,dbN(-9.5));setLeds(smR,dbN(-11.5));
+[-60,-36,-18,-6,0].forEach(function(d,i){var idx=Math.round((d+60)/(66/(N-1)));T((d>0?'+':'')+d,LX+idx*STEP,586,9,DIMW,'middle',700);});
+vsep(824,548,588);
+[['-15.8','LUFS-I',855],['-2.0','VU',900],['+3.1','MARGIN dB',947]].forEach(function(c){HV(c[0],c[2],570,14,'middle');T(c[1],c[2],584,9,W,'middle',800);});
+endView();
+
+/* ======================= CALIBRATE ======================= */
+beginView(['calibrate'],false);
+/* ---- signal path, drawn like the Routing card of the back panel: white 2 px lines, arrows into blocks, sockets as rings ---- */
+box(24,94,952,116,'SIGNAL PATH','bottom');
+var NODES=[['APP OUT','PLAYER  ·  L R'],['INTERFACE OUT','OUT 3-4  ·  L R'],['DECK IN','LINE IN  ·  L R'],['TAPE','C90 TYPE II'],['DECK OUT / MONITOR','MONITOR  ·  L R'],['INTERFACE IN','IN 1-2  ·  L R'],['APP','RECORDER  ·  L R']];
+var NG=[],CG=[],NX=function(i){return 41+135*i;},NY=122,NH=38,NW=108,LINEY=141;
+NODES.forEach(function(n,i){var g=el('g',{},LY.scale);g.style.transition='opacity .2s';var x=NX(i);
+  if(i===3){el('rect',{x:x,y:NY,width:NW,height:NH,rx:5,fill:ALU.base,stroke:'#4c4c50','stroke-width':1.6},g);
+    [x+20,x+NW-20].forEach(function(rx){el('circle',{cx:rx,cy:NY+19,r:8,fill:'#3a2c20'},g);el('circle',{cx:rx,cy:NY+19,r:5,fill:'#d4d1c5'},g);el('circle',{cx:rx,cy:NY+19,r:3,fill:'#08080a'},g);});
+    el('line',{x1:x+20,y1:NY+27,x2:x+NW-20,y2:NY+25,stroke:'#3a2c20','stroke-width':1.2},g);}
+  else el('rect',{x:x,y:NY,width:NW,height:NH,rx:5,fill:'none',stroke:W,'stroke-width':2},g);
+  txt(n[0],x+NW/2,NY+(i===3?12:16),n[0].length>14?9.5:11,W,'middle',800,g);
+  txt(n[1],x+NW/2,NY+(i===3?NH+13:30),9,DIMW,'middle',700,g);
+  NG.push(g);});
+for(var ci=0;ci<6;ci++){(function(i){var g=el('g',{},LY.scale);g.style.transition='opacity .2s';var xs=NX(i)+NW,xe=NX(i+1);
+  el('path',{d:'M'+xs+' '+LINEY+' H'+(xe-1),stroke:W,'stroke-width':2,fill:'none'},g);
+  el('path',{d:'M'+(xe-7)+' '+(LINEY-4)+' L'+xe+' '+LINEY+' L'+(xe-7)+' '+(LINEY+4)+' Z',fill:W},g);
+  txt('L R',(xs+xe)/2,LINEY-5,9,DIMW,'middle',700,g);
+  if(i===1||i===4){el('circle',{cx:xs+1,cy:LINEY,r:3.6,fill:PANEL,stroke:W,'stroke-width':1.4},g);}
+  CG.push(g);})(ci);}
+/* the part of the path under test: amber dashed */
+var cable=el('g',{},LY.scale),byp2=el('g',{},LY.scale);cable.style.transition=byp2.style.transition='opacity .2s';
+(function(){var x1=NX(1)+NW/2,x5=NX(5)+NW/2;el('path',{d:'M'+x1+' '+(NY+NH)+' V190 H'+x5+' V'+(NY+NH),fill:'none',stroke:AMBL,'stroke-width':1.6,'stroke-dasharray':'6 4'},cable);txt('LOOPBACK CABLE  ·  INTERFACE OUT TO INTERFACE IN',(x1+x5)/2,185,9,AMBL,'middle',800,cable);
+  var a=NX(2)+NW/2,b=NX(4)+NW/2;el('path',{d:'M'+a+' '+NY+' V111 H'+b+' V'+NY,fill:'none',stroke:AMBL,'stroke-width':1.6,'stroke-dasharray':'6 4'},byp2);txt('MONITOR PATH  ·  TAPE BYPASSED',(a+b)/2,107,9,AMBL,'middle',800,byp2);})();
+function setStage(s){var dimN=[[],[3],[2,3,4]];dimN=[[2,3,4],[3],[]];
+  NG.forEach(function(g,i){g.style.opacity=dimN[s].indexOf(i)>=0?.28:1;});
+  CG.forEach(function(g,i){g.style.opacity=(dimN[s].indexOf(i)>=0||dimN[s].indexOf(i+1)>=0)?.28:1;});
+  cable.style.opacity=s===0?1:0;byp2.style.opacity=s===1?1:0;}
+
+/* ---- calibration controls ---- */
+box(24,222,446,304,'CALIBRATION','bottom');
+T('STAGE',40,246,9,DIMW,'start',700);
+EX(262,[['INTERFACE LOOPBACK',106,132],['DECK PATH',221,90],['DECK + CASSETTE',324,116]],2,setStage);
+setStage(2);
+T('DECK HEADS',40,290,9,DIMW,'start',700);
+EX(306,[['2 HEADS',75,70],['3 HEADS',151,70]],1);
+T('3 HEADS: MONITOR OFF TAPE WHILE RECORDING',210,310,9,DIMW,'start',700);
+var BIGB=[];
+BIGB.push(bigChoice(135,356,'FULL CALIBRATION',false,function(b){BIGB[1]._on=false;BIGB[1]._paint(false);b._on=!b._on;b._paint(b._on);},190,40,13));
+BIGB.push(bigChoice(307,356,'QUICK CHECK',false,function(b){BIGB[0]._on=false;BIGB[0]._paint(false);b._on=!b._on;b._paint(b._on);},130,40,13));
+bigChoice(414,356,'STOP',false,function(){BIGB.forEach(function(b){b._on=false;b._paint(false);});},70,40,13,'#c4423a');
+/* the test tone starts low and only rises after the user confirms they hear it */
+knob(100,428,'TEST LEVEL',.2,'-60','0','',{r:19,def:.2,fmt:lin(-60,0,' dBFS',0)});
+btn(212,426,'CONFIRM TONE',false,function(b){toggle(b);});
+T('STARTS LOW',290,410,10,W,'start',800);T('RAISE ONLY AFTER CONFIRM TONE',290,424,9,DIMW,'start',700);T('STOP ALWAYS ABORTS THE TONE',290,438,9,DIMW,'start',700);
+el('circle',{cx:46,cy:501,r:3.4,fill:GRN,stroke:'#000','stroke-width':.6},LY.scale);
+T('LOOP / FEEDBACK CHECK',56,505,11,W,'start',800);T('OK',208,505,11,GRN,'start',800);T('RETURN IS NEVER MONITORED TO THE OUTPUT',236,505,9,DIMW,'start',700);
+
+/* ---- results ---- */
+box(482,222,494,304,'RESULTS','bottom');
+T('LAST CALIBRATION',498,246,9,DIMW,'start',700);HV('MEASURED 2026-12-11',498,266,15,'start');
+T('PROVENANCE',708,246,9,DIMW,'start',700);
+EX(262,[['FACTORY',740,64],['MANUAL',806,60],['USER',864,48],['MEASURED',926,68]],3);
+T('FREQUENCY RESPONSE (dB)',526,287,9,DIMW,'start',700);
+(function(){var px=526,pw=212,py=292,ph=80,fx=function(f){return px+pw*Math.log(f/20)/Math.log(1000);},dy=function(d){return py+ph/2-d*ph/12;};
+  el('rect',{x:px,y:py,width:pw,height:ph,fill:'none',stroke:DIMW,'stroke-width':1,opacity:.5},LY.scale);
+  [-6,-3,0,3,6].forEach(function(d){el('path',{d:'M'+px+' '+dy(d)+' H'+(px+pw),stroke:DIMW,'stroke-width':d===0?1:.6,opacity:d===0?.45:.2},LY.scale);if(d%6===0||d===0)T((d>0?'+':'')+d,px-4,dy(d)+3,9,DIMW,'end',700);});
+  [[100,'100'],[1000,'1k'],[10000,'10k']].forEach(function(f){el('path',{d:'M'+fx(f[0])+' '+py+' V'+(py+ph),stroke:DIMW,'stroke-width':.6,opacity:.2},LY.scale);T(f[1],fx(f[0]),py+ph+11,9,DIMW,'middle',700);});
+  T('20',px,py+ph+11,9,DIMW,'middle',700);T('20k',px+pw,py+ph+11,9,DIMW,'middle',700);
+  var pts=[];for(var k=0;k<=64;k++){var f=20*Math.pow(1000,k/64),l=Math.log10(f);
+    var d=Math.exp(-Math.pow((l-1.9)/.22,2))-4*Math.exp(-(l-1.3)/.2)-5*Math.pow(Math.max(0,l-3.8)/.5,2)+.12*Math.sin(l*9);
+    d=Math.max(-5.8,Math.min(5.8,d));pts.push(fx(f).toFixed(1)+','+dy(d).toFixed(1));}
+  el('polyline',{points:pts.join(' '),fill:'none',stroke:AMBL,'stroke-width':1.6,'stroke-linejoin':'round'},LY.scale);})();
+[['L/R DIFFERENCE','0.12 dB'],['NOISE FLOOR','-78.4 dBFS'],['DISTORTION (THD)','0.18 %'],['SATURATION ONSET','-5.5 dBFS']].forEach(function(m,i){var y=306+i*22;
+  T(m[0],768,y,9,W,'start',800);HV(m[1],960,y+1,13,'end');if(i<3)hsep(768,960,y+7,.18);});
+hsep(498,960,402,.3);
+T('RECOMMENDED MARGIN',498,420,9,DIMW,'start',700);HV('+3.1 dB',498,442,17,'start');
+T('RECOMMENDED TRIM',700,420,9,DIMW,'start',700);HV('-4.0 dB',700,442,17,'start');
+hsep(498,960,454,.3);
+T('QUICK CHECK',498,470,9,DIMW,'start',700);
+['ROUTING OK','L/R OK','GAIN OK','NOISE OK'].forEach(function(s,i){var x=[500,596,672,750][i];el('circle',{cx:x+3,cy:488,r:3.4,fill:GRN,stroke:'#000','stroke-width':.6},LY.scale);T(s,x+11,492,11,W,'start',800);});
+var pa=choice(910,488,'PROCEED ANYWAY',false,function(){},104);disable(pa,.3);
+T('QUICK CHECK DOES NOT CHANGE THE MEASURED VALUES ABOVE',498,513,9,DIMW,'start',700);
+endView();
+
+/* ======================= SETTINGS (back panel: box titles on the TOP border) ======================= */
+/* cycle selector (design system type 3): label above, yellow LED lit when the value is not the default, value written under the LED */
+function cycle(cx,cy,label,vals,idx,def,onChange){
+  var vt=HV(vals[idx],cx,cy+38,14,'middle');
+  var b=btn(cx,cy,label,idx!==def,function(){idx=(idx+1)%vals.length;vt.textContent=vals[idx];b._on=idx!==def;b._paint(b._on);if(onChange)onChange(vals[idx]);},YEL);
+  var led=[].filter.call(b.children,function(c){return c.tagName==='circle';})[0],p0=b._paint;
+  b._paint=function(o){p0(o);led.setAttribute('fill',o?YEL:'#3a3410');};b._paint(b._on);return b;}
+beginView(['settings'],false);
+/* ---- audio device ---- */
+box(24,106,464,248,'AUDIO DEVICE','top');
+T('BACKEND',40,142,9,DIMW,'start',700);
+var BK=EX(158,[['ALSA',64,48],['JACK',117,48],['PIPEWIRE',190,72],['WASAPI',261,62],['ASIO',325,48],['CORE AUDIO',398,82]],2);
+[3,4,5].forEach(function(i){disable(BK[i]);});
+T('NOT AVAILABLE ON THIS SYSTEM',360,180,9,DIMW,'middle',700);
+T('DEVICE',40,206,9,DIMW,'start',700);HV('RME UCX II',40,232,18,'start');T('14 IN  ·  20 OUT',472,230,10,DIMW,'end',700);
+hsep(40,472,246,.3);
+T('SAMPLE RATE',40,273,11,W,'start',800);
+EX(290,[['44.1',63,46],['48',114,46],['96',165,46]],1);
+cycle(262,290,'BUFFER',['64','128','256','512','1024'],2,2);
+cycle(344,290,'OUTPUT PAIR',['1-2','3-4','5-6'],1,0);
+cycle(426,290,'RETURN PAIR',['1-2','3-4','5-6'],0,0);
+el('circle',{cx:46,cy:340,r:3.4,fill:AMBL,stroke:'#000','stroke-width':.6},LY.scale);
+T('The return is never monitored to the output.',56,344,10,W,'start',800);
+
+/* ---- presets ---- */
+box(512,106,464,290,'PRESETS','top');
+function presetList(y0,title,rows,sel){T(title,532,y0,9,DIMW,'start',700);hsep(532,960,y0+4,.3);var ds=[],ns=[];
+  function pick2(i){ds.forEach(function(d,j){d.setAttribute('fill',j===i?AMBL:OFFL);});ns.forEach(function(n,j){n.setAttribute('fill',j===i?W:DIMW);});}
+  rows.forEach(function(r,i){var y=y0+22+i*20;
+    ds.push(el('circle',{cx:538,cy:y-4,r:3.4,stroke:'#000','stroke-width':.6},LY.scale));ns.push(T(r[0],550,y,12,W,'start',800));T(r[1],960,y,9,AMBL,'end',800);
+    var hit=el('rect',{x:530,y:y-13,width:432,height:18,fill:'transparent',style:'cursor:pointer'});hit.addEventListener('click',function(){pick2(i);});});
+  pick2(sel);}
+presetList(140,'INTERFACE',[['Generic stereo interface','FACTORY'],['RME UCX II  (out 3-4, in 1-2)','MEASURED']],1);
+presetList(206,'DECK',[['Generic 3-head deck','FACTORY'],['Technics RS-TR515','USER']],1);
+presetList(272,'CASSETTE',[['TDK SA 90','MEASURED'],['Generic Type II','FACTORY']],0);
+T('SELECTED PRESET',532,342,9,DIMW,'start',700);
+EX(360,[['EDIT',568,72],['EXPORT',648,72],['IMPORT',728,72]],-1);
+
+/* ---- deck control ---- */
+box(24,374,464,224,'DECK CONTROL','top');
+T('CONTROL',40,418,9,DIMW,'start',700);
+EX(436,[['MANUAL DECK',88,96],['MIDI DECK',187,90]],0);
+T('CAPABILITIES',40,472,9,DIMW,'start',700);
+['PLAY','STOP','REW','FF','RECORD'].forEach(function(n,i){var x=40+i*86;
+  el('rect',{x:x,y:480,width:80,height:52,rx:4,fill:'none',stroke:DIMW,'stroke-width':1,opacity:.4},LY.scale);
+  T(n,x+40,498,12,W,'middle',800);hsep(x+10,x+70,505,.25);HV('manual',x+40,523,14,'middle');});
+el('circle',{cx:46,cy:556,r:3.4,fill:AMBL,stroke:'#000','stroke-width':.6},LY.scale);
+T('Record requires armed session + confirmation',56,560,11,W,'start',800);
+T('A MIDI deck would send these commands; the manual deck waits for you.',40,582,9,DIMW,'start',700);
+
+/* ---- behaviour ---- */
+box(512,416,464,182,'BEHAVIOUR','top');
+T('WEAR',528,453,11,W,'start',800);
+EX(470,[['OFF',551,46],['LIGHT',607,56],['HEAVY',668,56]],['off','light','heavy'].indexOf(WEAR),function(i){WEAR=['off','light','heavy'][i];A={off:0,light:1,heavy:2.2}[WEAR];lsSet('rt_wear',WEAR);WEARL.forEach(drawWear);GRIME.forEach(function(f){f();});});
+T('NOTES LAYER',730,453,11,W,'start',800);
+EX(470,[['HIDE',756,52],['SHOW',813,52]],1);
+var TF=Object.keys(TAPEFONTS);
+cycle(912,470,'TAPE FONT',TF,TF.indexOf(TAPEFONT),0,function(v){TAPEFONT=v;lsSet('rt_tapefont',v);applyHW();fitTapes();});
+T('Wear and tape font change the look only.',528,552,10,DIMW,'start',700);
+T('The notes layer draws the recall marks over the knobs.',528,568,10,DIMW,'start',700);
+endView();
+
 applyHW();fitTapes();
+setView((location.search.match(/[?&]view=(\w+)/)||[])[1]);
+
 
 </script></body></html>
