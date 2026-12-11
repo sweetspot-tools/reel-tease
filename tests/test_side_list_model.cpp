@@ -205,3 +205,61 @@ TEST_CASE("added tracks go to the unplaced list with fresh ids", "[side-list]")
     CHECK(c.undo());
     CHECK(ids(c.project().unplaced) == V { 6 });
 }
+
+#include "UiModel.h"
+
+TEST_CASE("clock and pause formats", "[side-list][ui-model]")
+{
+    CHECK(ui::formatClock(Duration::fromSeconds(0)) == "0:00");
+    CHECK(ui::formatClock(Duration::fromSeconds(2592)) == "43:12");
+    CHECK(ui::formatClock(Duration::fromSeconds(5400)) == "90:00"); // a C90 counts in minutes
+    CHECK(ui::formatClock(Duration::fromSeconds(59.6)) == "1:00");  // rounds to the nearest second
+    CHECK(ui::formatPause(Duration::fromSeconds(2)) == "2.0 s");
+    CHECK(ui::formatPause(Duration::fromSeconds(3.54)) == "3.5 s");
+}
+
+TEST_CASE("pause text accepts what people type and nothing else", "[side-list][ui-model]")
+{
+    CHECK(*ui::parsePause("3") == Duration::fromSeconds(3));
+    CHECK(*ui::parsePause("3.5") == Duration::fromSeconds(3.5));
+    CHECK(*ui::parsePause(" 3,5 s ") == Duration::fromSeconds(3.5));
+    CHECK(*ui::parsePause("0") == Duration());
+    CHECK_FALSE(ui::parsePause("").has_value());
+    CHECK_FALSE(ui::parsePause("abc").has_value());
+    CHECK_FALSE(ui::parsePause("-2").has_value());
+    CHECK_FALSE(ui::parsePause("1.2.3").has_value());
+    CHECK_FALSE(ui::parsePause(".").has_value());
+    CHECK_FALSE(ui::parsePause("9999").has_value());
+}
+
+TEST_CASE("capacity bar: lit segments, free time and overflow", "[side-list][ui-model]")
+{
+    const auto cap = Duration::fromSeconds(2700);
+    const auto r = ui::capacityReading(Duration::fromSeconds(1350), cap, 45);
+    CHECK(r.litSegments == 23); // 22.5 rounds up: a bar never looks emptier than the tape is
+    CHECK_FALSE(r.over);
+    CHECK(r.free == Duration::fromSeconds(1350));
+
+    CHECK(ui::capacityReading(Duration(), cap, 45).litSegments == 0);
+    CHECK(ui::capacityReading(Duration::fromMicros(1), cap, 45).litSegments == 1);
+
+    const auto full = ui::capacityReading(cap, cap, 45);
+    CHECK(full.litSegments == 45);
+    CHECK_FALSE(full.over); // exactly full is not an overflow
+
+    const auto over = ui::capacityReading(Duration::fromMicros(cap.micros() + 1), cap, 45);
+    CHECK(over.over);
+    CHECK(over.overBy == Duration::fromMicros(1));
+    CHECK(over.litSegments == 45);
+    CHECK(over.free == Duration());
+}
+
+TEST_CASE("drop position: the gap index becomes the final index", "[side-list][ui-model]")
+{
+    // Dragging row 1 to the gap before row 3 (same list) lands at index 2 once row 1 is out.
+    CHECK(ui::dropIndex(true, 1, 3) == 2);
+    CHECK(ui::dropIndex(true, 3, 1) == 1); // upwards: unchanged
+    CHECK(ui::dropIndex(true, 2, 2) == 2); // gap right before itself
+    CHECK(ui::dropIndex(true, 2, 3) == 2); // gap right after itself: same place
+    CHECK(ui::dropIndex(false, 1, 3) == 3); // from another list nothing shifts
+}

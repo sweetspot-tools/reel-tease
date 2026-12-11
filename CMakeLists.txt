@@ -45,6 +45,19 @@ target_link_libraries(reel_tease_persistence
     PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags)
 
+add_library(reel_tease_ui STATIC
+    ui/ReelTeaseLookAndFeel.cpp
+    ui/CapacityBar.cpp
+    ui/TrackRowComponent.cpp
+    ui/SideListComponent.cpp
+    ui/ArrangementChooser.cpp
+    ui/MainComponent.cpp)
+target_include_directories(reel_tease_ui PUBLIC ui)
+target_link_libraries(reel_tease_ui PUBLIC
+    reel_tease_core reel_tease_files fairy_juce_ui::fairy_juce_ui
+    juce::juce_gui_basics juce::juce_audio_utils
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 juce_add_gui_app(ReelTease
     COMPANY_NAME "Sweetspot Tools"
     PRODUCT_NAME "Reel Tease"
@@ -59,6 +72,8 @@ target_compile_definitions(ReelTease PRIVATE
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(ReelTease PRIVATE
     reel_tease_core
+    reel_tease_ui
+    reel_tease_persistence
     juce::juce_gui_basics
     juce::juce_audio_utils
     juce::juce_recommended_config_flags

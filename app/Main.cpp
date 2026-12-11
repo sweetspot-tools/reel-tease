@@ -1,5 +1,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "MainComponent.h"
 #include "Product.h"
 
 namespace
@@ -12,8 +13,10 @@ public:
                          juce::Colours::black, DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar(true);
+        setContentOwned(new reeltease::ui::MainComponent(), true);
         setResizable(true, true);
-        centreWithSize(1280, 800);
+        setResizeLimits(720, 480, 4000, 3000);
+        centreWithSize(1000, 628);
         setVisible(true);
     }
 
