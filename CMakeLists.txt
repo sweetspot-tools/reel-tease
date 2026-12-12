@@ -105,6 +105,7 @@ add_library(reel_tease_preparation STATIC
     preparation/PreparationEngine.cpp
     preparation/PrepareController.cpp)
 target_include_directories(reel_tease_preparation PUBLIC preparation)
+target_compile_definitions(reel_tease_preparation PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(reel_tease_preparation PUBLIC reel_tease_core reel_tease_analysis juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
@@ -118,6 +119,7 @@ add_library(reel_tease_measurements STATIC
     calibration/SessionLog.cpp
     calibration/CalibrationWizardController.cpp)
 target_include_directories(reel_tease_measurements PUBLIC calibration)
+target_compile_definitions(reel_tease_measurements PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(reel_tease_measurements PUBLIC reel_tease_calibration reel_tease_presets reel_tease_preparation juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
@@ -201,6 +203,6 @@ target_link_libraries(ReelTease PRIVATE
 add_executable(reel_tease_audio_smoke tools/audio_smoke.cpp)
 target_link_libraries(reel_tease_audio_smoke PRIVATE reel_tease_audio juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
-add_test(NAME audio_smoke_short COMMAND reel_tease_audio_smoke --minutes 1 --speed 120)
+add_test(NAME audio_smoke_short COMMAND reel_tease_audio_smoke --minutes 1 --speed 30)
 
 add_subdirectory(tests)
