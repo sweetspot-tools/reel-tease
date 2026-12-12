@@ -300,6 +300,7 @@ SaveResult saveProjectAtomically(const CassetteProject& project, const juce::Fil
     root->setProperty("tracks", tracks);
 
     auto* presets = new juce::DynamicObject();
+    juce::var presetsVar(presets); // owns it from here, so the early return below does not leak it
     for (const auto& [kind, jsonText] : project.presets)
     {
         juce::var parsed;
@@ -307,7 +308,7 @@ SaveResult saveProjectAtomically(const CassetteProject& project, const juce::Fil
             return { false, "The " + kind + " preset snapshot is not valid JSON; nothing was saved." };
         presets->setProperty(juce::Identifier(juce::String::fromUTF8(kind.c_str())), parsed);
     }
-    root->setProperty("presets", juce::var(presets));
+    root->setProperty("presets", presetsVar);
 
     if (!folder.createDirectory().wasOk())
         return { false, "Cannot create the folder " + folder.getFullPathName().toStdString() };
