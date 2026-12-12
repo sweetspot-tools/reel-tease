@@ -121,6 +121,7 @@ void JuceAudioDeviceBackend::stop()
     manager.removeAudioCallback(this); // waits for a running callback to finish
     manager.closeAudioDevice();
     callback = nullptr;
+    activeRate = 0.0;
     closingOnPurpose = false;
 }
 

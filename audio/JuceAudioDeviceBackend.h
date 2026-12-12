@@ -30,7 +30,8 @@ public:
     bool start(RenderCallback& callback) override;
     void stop() override;
     bool isRunning() const noexcept override { return callback != nullptr; }
-    double sampleRate() const noexcept override { return activeRate; }
+    // The opened device's rate while running; before that, the rate that was selected.
+    double sampleRate() const noexcept override { return activeRate > 0.0 ? activeRate : request.sampleRate; }
     int numOutputChannels() const noexcept override { return 2; }
 
 private:

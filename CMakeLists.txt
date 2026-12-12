@@ -56,6 +56,9 @@ add_library(reel_tease_audio STATIC
     audio/AudioEngine.cpp
     audio/DeviceRouting.cpp
     audio/RoutingSettings.cpp
+    audio/SideTimeline.cpp
+    audio/TrackReaderPool.cpp
+    audio/SidePlayer.cpp
     audio/FakeAudioDeviceBackend.cpp)
 target_include_directories(reel_tease_audio PUBLIC audio)
 target_compile_definitions(reel_tease_audio PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
@@ -63,9 +66,9 @@ target_link_libraries(reel_tease_audio PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # The real sound card: JUCE device types behind the same AudioDeviceBackend boundary.
-add_library(reel_tease_audio_juce STATIC audio/JuceAudioDeviceBackend.cpp)
+add_library(reel_tease_audio_juce STATIC audio/JuceAudioDeviceBackend.cpp audio/JuceTrackSource.cpp)
 target_include_directories(reel_tease_audio_juce PUBLIC audio)
-target_link_libraries(reel_tease_audio_juce PUBLIC reel_tease_audio juce::juce_audio_devices
+target_link_libraries(reel_tease_audio_juce PUBLIC reel_tease_audio juce::juce_audio_devices juce::juce_audio_formats
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 add_library(reel_tease_ui STATIC
