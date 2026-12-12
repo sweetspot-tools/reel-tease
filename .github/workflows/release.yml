@@ -1,0 +1,46 @@
+name: release
+# Tag vMAJOR.MINOR.PATCH on master: builds the Linux release and publishes reel-tease-<version>-linux-standalone.zip,
+# the name the Sweetspot Center expects. Windows and macOS packaging are not done yet (see README).
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: The tag matches the project version
+        run: grep -q "^project(ReelTease VERSION ${GITHUB_REF_NAME#v}" CMakeLists.txt
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zip libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libgl1-mesa-dev
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -G Ninja
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Package
+        run: scripts/package-linux.sh build dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/*.sha256
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    uses: sweetspot-tools/sweetspot-center/.github/workflows/release.yml@master
+    with:
+      tag: ${{ github.ref_name }}
+      artifact-name: release-files
+    secrets:
+      CENTER_DISPATCH_TOKEN: ${{ secrets.CENTER_DISPATCH_TOKEN }}
