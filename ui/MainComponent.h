@@ -8,7 +8,9 @@
 #include "ArrangementChooser.h"
 #include "AudioSettingsComponent.h"
 #include "LevelsComponent.h"
+#include "CalibrationHost.h"
 #include "PreparePanel.h"
+#include "PresetEditor.h"
 #include "PrepareController.h"
 #include "AudioEngine.h"
 #include "JuceAudioDeviceBackend.h"
@@ -49,6 +51,12 @@ private:
     void openAudioSettings();
     void openLevels();
     void openPrepare();
+    void showCalibrationMenu();
+    void openCalibration(bool quick);
+    std::optional<calibration::MeasurementRecord> projectCalibration(presets::PresetSelection& current) const;
+    void openPresets();
+    void keepCalibration(const calibration::MeasurementRecord& record);
+    void refreshCalibration(); // tells the preparation engine what the project's measurement says
     void applyListen(PreparePanel::Listen listen);
     void timerCallback() override;
     std::shared_ptr<const audio::PlaybackSnapshot> makeSnapshot() const;
@@ -71,6 +79,7 @@ private:
     juce::TextButton audioButton { "Audio" };
     juce::TextButton levelsButton { "Levels" };
     juce::TextButton prepareButton { "Prepare" };
+    juce::TextButton calibrateButton { "Calibrate" };
     juce::TextButton undoButton { "Undo" };
     juce::TextButton redoButton { "Redo" };
     fairy_juce::WearLayer background { fairy_juce::WearLayer::Layer::Background };
@@ -83,6 +92,12 @@ private:
     juce::Component::SafePointer<LevelsComponent> levelsView;
     juce::Component::SafePointer<juce::DialogWindow> prepareDialog;
     juce::Component::SafePointer<PreparePanel> prepareView;
+    juce::Component::SafePointer<juce::DialogWindow> calibrateDialog;
+    juce::Component::SafePointer<juce::DialogWindow> presetsDialog;
+    static juce::File dataFolder(const char* sub);
+    presets::PresetStore presetStore { dataFolder("presets") };
+    calibration::MeasurementStore measurementStore { dataFolder("measurements") };
+    calibration::SessionLog sessionLog { dataFolder("logs").getChildFile("sessions.jsonl") };
     preparation::PrepareController prepareController { controller };
     PreparePanel::Listen listenMode = PreparePanel::Listen::Recording;
     std::map<std::uint64_t, TrackMeasurement> measurements; // what Analyze found, by track id; not saved

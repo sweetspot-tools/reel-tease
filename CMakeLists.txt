@@ -113,7 +113,10 @@ target_link_libraries(reel_tease_preparation PUBLIC reel_tease_core reel_tease_a
 add_library(reel_tease_measurements STATIC
     calibration/MeasurementRecord.cpp
     calibration/RecommendationEngine.cpp
-    calibration/MeasurementStore.cpp)
+    calibration/MeasurementStore.cpp
+    calibration/QuickCheck.cpp
+    calibration/SessionLog.cpp
+    calibration/CalibrationWizardController.cpp)
 target_include_directories(reel_tease_measurements PUBLIC calibration)
 target_link_libraries(reel_tease_measurements PUBLIC reel_tease_calibration reel_tease_presets reel_tease_preparation juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
@@ -162,11 +165,14 @@ add_library(reel_tease_ui STATIC
     ui/MeterComponent.cpp
     ui/LevelsComponent.cpp
     ui/PreparePanel.cpp
+    ui/PresetEditor.cpp
+    ui/calibration/CalibrationWizard.cpp
+    ui/calibration/JuceCalibrationIo.cpp
     ui/AudioSettingsComponent.cpp
     ui/MainComponent.cpp)
-target_include_directories(reel_tease_ui PUBLIC ui)
+target_include_directories(reel_tease_ui PUBLIC ui ui/calibration)
 target_link_libraries(reel_tease_ui PUBLIC
-    reel_tease_core reel_tease_files reel_tease_export reel_tease_preparation reel_tease_audio_juce fairy_juce_ui::fairy_juce_ui
+    reel_tease_core reel_tease_files reel_tease_export reel_tease_preparation reel_tease_measurements reel_tease_audio_juce fairy_juce_ui::fairy_juce_ui
     juce::juce_gui_basics juce::juce_audio_utils
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 

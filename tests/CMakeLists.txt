@@ -25,7 +25,10 @@ add_executable(reel_tease_tests
     test_calibration_protocol.cpp
     test_three_head_session.cpp
     test_two_head_session.cpp
-    test_recommendations.cpp)
+    test_recommendations.cpp
+    test_calibration_wizard.cpp
+    test_calibration_wizard_ui.cpp
+    test_quick_check.cpp)
 target_link_libraries(reel_tease_tests PRIVATE reel_tease_core reel_tease_files reel_tease_persistence reel_tease_ui reel_tease_export reel_tease_audio reel_tease_audio_juce reel_tease_analysis reel_tease_preparation reel_tease_presets reel_tease_calibration reel_tease_measurements Catch2::Catch2WithMain)
 target_compile_definitions(reel_tease_tests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 REEL_TEASE_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 

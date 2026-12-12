@@ -42,7 +42,7 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &exportButton, &audioButton, &levelsButton, &prepareButton, &undoButton, &redoButton, &transport })
+                                                             &exportButton, &audioButton, &levelsButton, &prepareButton, &calibrateButton, &undoButton, &redoButton, &transport })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
@@ -51,6 +51,7 @@ MainComponent::MainComponent(CassetteProject project)
     audioButton.onClick = [this] { openAudioSettings(); };
     levelsButton.onClick = [this] { openLevels(); };
     prepareButton.onClick = [this] { openPrepare(); };
+    calibrateButton.onClick = [this] { showCalibrationMenu(); };
     engine.setPeakProvider([this](const Track& t) -> std::optional<double> {
         const auto m = measurements.find(t.id.value);
         if (m != measurements.end() && m->second.valid)
@@ -148,6 +149,190 @@ void MainComponent::applyListen(PreparePanel::Listen listen)
     engine.selectAudition(listen == PreparePanel::Listen::Original ? audio::AuditionPath::Original : audio::AuditionPath::Prepared);
 }
 
+juce::File MainComponent::dataFolder(const char* sub)
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Reel Tease").getChildFile(sub);
+}
+
+namespace
+{
+std::string today()
+{
+    return juce::Time::getCurrentTime().formatted("%Y-%m-%d").toStdString();
+}
+} // namespace
+
+std::optional<calibration::MeasurementRecord> MainComponent::projectCalibration(presets::PresetSelection& current) const
+{
+    const auto& snaps = controller.project().presets;
+    const auto found = snaps.find(calibration::kProjectSnapshotKey);
+    if (found == snaps.end())
+        return std::nullopt;
+    const auto record = calibration::recordFromSnapshot(found->second);
+    if (!record.ok)
+        return std::nullopt;
+    // the chain the project says it uses now; with no snapshots of its own, the one the measurement was made with
+    current = record.record.selection;
+    for (const auto* key : { "interface", "deck", "cassette" })
+    {
+        const auto it = snaps.find(key);
+        if (it == snaps.end())
+            continue;
+        const auto parsed = juce::JSON::parse(juce::String::fromUTF8(it->second.c_str()));
+        if (std::string(key) == "interface") { auto r = presets::interfaceFromVar(parsed); if (r.status == presets::ReadStatus::Ok) current.interface = r.preset; }
+        else if (std::string(key) == "deck") { auto r = presets::deckFromVar(parsed); if (r.status == presets::ReadStatus::Ok) current.deck = r.preset; }
+        else { auto r = presets::cassetteFromVar(parsed); if (r.status == presets::ReadStatus::Ok) current.cassette = r.preset; }
+    }
+    return record.record;
+}
+
+void MainComponent::refreshCalibration()
+{
+    presets::PresetSelection current;
+    const auto record = projectCalibration(current);
+    prepareController.setCalibration(record ? calibration::calibrationInput(*record, current, today()) : std::nullopt);
+}
+
+void MainComponent::keepCalibration(const calibration::MeasurementRecord& record)
+{
+    if (record.status != calibration::MeasurementStatus::Valid)
+        return; // saved as history only: the project keeps the measurement it had
+    auto snaps = controller.project().presets;
+    const auto text = [](const juce::var& v) { return juce::JSON::toString(v, false).toStdString(); };
+    if (record.selection.interface) snaps["interface"] = text(presets::toVar(*record.selection.interface));
+    if (record.selection.deck) snaps["deck"] = text(presets::toVar(*record.selection.deck));
+    if (record.selection.cassette) snaps["cassette"] = text(presets::toVar(*record.selection.cassette));
+    snaps[calibration::kProjectSnapshotKey] = calibration::snapshotText(record);
+    controller.setPresets(std::move(snaps));
+    refreshCalibration();
+    if (prepareView != nullptr)
+        prepareView->refresh();
+}
+
+void MainComponent::openPresets()
+{
+    if (presetsDialog != nullptr)
+    {
+        presetsDialog->toFront(true);
+        return;
+    }
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = "Presets";
+    options.dialogBackgroundColour = fairy_juce::colours::panel;
+    auto* editor = new PresetEditor(presetStore, today());
+    editor->onChanged = [this] {
+        if (auto* d = calibrateDialog.getComponent())
+            if (auto* host = dynamic_cast<CalibrationHost*>(d->getContentComponent()))
+                host->reloadPresets();
+    };
+    options.content.setOwned(editor);
+    options.componentToCentreAround = this;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    presetsDialog = options.launchAsync();
+}
+
+void MainComponent::showCalibrationMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Full calibration...");
+    menu.addItem(2, "Quick check before a transfer...");
+    menu.addSeparator();
+    menu.addItem(3, "Presets...");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&calibrateButton), [this](int choice) {
+        if (choice == 1) openCalibration(false);
+        else if (choice == 2) openCalibration(true);
+        else if (choice == 3) openPresets();
+    });
+}
+
+void MainComponent::openCalibration(bool quick)
+{
+    if (calibrateDialog != nullptr)
+    {
+        calibrateDialog->toFront(true);
+        return;
+    }
+    engine.stop(); // the calibration needs the device to itself
+
+    std::optional<audio::StoredRouting> stored;
+    if (const auto file = routingFile(); file.existsAsFile())
+        stored = audio::routingFromJson(file.loadFileAsString().toStdString());
+    if (!stored || !stored->returnInput)
+    {
+        showPlaybackMessage("Calibration needs the audio output and the return input: choose them in Audio first.");
+        openAudioSettings();
+        return;
+    }
+    CalibrationDevice device;
+    calibration::RoutingPlan plan;
+    bool found = false;
+    for (const auto& d : deviceBackend.enumerateDevices())
+    {
+        if (d.backend != stored->output.backend || d.name != stored->output.deviceName)
+            continue;
+        const auto pair = audio::resolveMapping(d, stored->output);
+        const auto& names = d.inputChannelNames;
+        const auto l = std::find(names.begin(), names.end(), stored->returnInput->left);
+        const auto r = std::find(names.begin(), names.end(), stored->returnInput->right);
+        if (!pair || l == names.end() || r == names.end())
+            break;
+        device = {d.backend, d.name, pair->left, pair->right, static_cast<int>(l - names.begin()), static_cast<int>(r - names.begin()), stored->sampleRate};
+        plan.outputDevice = plan.inputDevice = d.name;
+        plan.outputChannels = { pair->left, pair->right };
+        plan.inputChannels = { device.inLeft, device.inRight };
+        found = true;
+        break;
+    }
+    if (!found)
+    {
+        showPlaybackMessage("The chosen audio device or its channels are not available: check Audio.");
+        openAudioSettings();
+        return;
+    }
+
+    calibration::WizardOptions options;
+    options.today = today();
+    options.sampleRate = stored->sampleRate;
+    options.asyncAnalysis = true;
+    if (quick)
+    {
+        presets::PresetSelection current;
+        auto reference = projectCalibration(current);
+        if (!reference || reference->status != calibration::MeasurementStatus::Valid)
+        {
+            showPlaybackMessage("This project has no calibration yet: run a full calibration first.");
+            return;
+        }
+        options.reference = std::move(reference);
+        options.current = std::move(current);
+    }
+    const auto description = juce::String::fromUTF8(device.deviceName.c_str()) + ": outputs " + juce::String(device.outLeft + 1) + "-" +
+                             juce::String(device.outRight + 1) + ", inputs " + juce::String(device.inLeft + 1) + "-" + juce::String(device.inRight + 1) +
+                             " (change in Audio)";
+    auto content = std::make_unique<CalibrationHost>(deviceManager, presetStore, measurementStore, options, device, plan, description);
+    if (!content->startError.empty())
+    {
+        showPlaybackMessage("The audio device could not be opened for the calibration: " + juce::String::fromUTF8(content->startError.c_str()));
+        return;
+    }
+    content->onKept = [this](const calibration::MeasurementRecord& r) { keepCalibration(r); };
+    content->onClose = [this] { if (calibrateDialog != nullptr) calibrateDialog->exitModalState(0); };
+    content->setEditPresets([this] { openPresets(); });
+    content->setQuickLog(&sessionLog, controller.project().name);
+
+    juce::DialogWindow::LaunchOptions launch;
+    launch.dialogTitle = quick ? "Quick check" : "Calibrate";
+    launch.dialogBackgroundColour = fairy_juce::colours::panel;
+    launch.content.setOwned(content.release());
+    launch.componentToCentreAround = this;
+    launch.escapeKeyTriggersCloseButton = false; // an accidental Escape must not end a run
+    launch.useNativeTitleBar = false;
+    launch.resizable = false;
+    calibrateDialog = launch.launchAsync();
+}
+
 void MainComponent::openPrepare()
 {
     if (prepareDialog != nullptr)
@@ -155,6 +340,7 @@ void MainComponent::openPrepare()
         prepareDialog->toFront(true);
         return;
     }
+    refreshCalibration();
     auto content = std::make_unique<PreparePanel>(prepareController, controller, trackSources);
     prepareView = content.get();
     content->onListen = [this](PreparePanel::Listen l) { applyListen(l); };
@@ -353,6 +539,10 @@ MainComponent::~MainComponent()
         delete dialog; // its content refers to the controller and the measurements
     if (auto* dialog = prepareDialog.getComponent())
         delete dialog; // its content refers to the controllers
+    if (auto* dialog = calibrateDialog.getComponent())
+        delete dialog; // stops the device before anything it calls goes away
+    if (auto* dialog = presetsDialog.getComponent())
+        delete dialog; // its content refers to the preset store
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
@@ -384,7 +574,7 @@ void MainComponent::projectChanged()
 
 void MainComponent::paintOverChildren(juce::Graphics& g)
 {
-    g.setFont(RackLookAndFeel::silkscreenFont(15.0f, 0.12f));
+    g.setFont(RackLookAndFeel::silkscreenFont(getWidth() < 900 ? 12.0f : 15.0f, 0.12f));
     g.setColour(fairy_juce::colours::white);
     g.drawText("REEL TEASE", getLocalBounds().removeFromTop(44).reduced(18, 0), juce::Justification::centredLeft, false);
     g.setFont(RackLookAndFeel::silkscreenFont(9.0f, 0.1f));
@@ -399,19 +589,21 @@ void MainComponent::resized()
     auto header = area.removeFromTop(44);
     if (getWidth() >= 900)
         header.removeFromRight(92); // room for the brand mark; narrower windows drop it to keep the buttons clear of the title
-    exportButton.setBounds(header.removeFromRight(94).withSizeKeepingCentre(94, 24));
-    header.removeFromRight(6);
-    redoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
-    header.removeFromRight(6);
-    undoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
-    header.removeFromRight(6);
-    addButton.setBounds(header.removeFromRight(94).withSizeKeepingCentre(94, 24));
-    header.removeFromRight(6);
-    audioButton.setBounds(header.removeFromRight(54).withSizeKeepingCentre(54, 24));
-    header.removeFromRight(6);
-    levelsButton.setBounds(header.removeFromRight(58).withSizeKeepingCentre(58, 24));
-    header.removeFromRight(6);
-    prepareButton.setBounds(header.removeFromRight(66).withSizeKeepingCentre(66, 24));
+    const bool tight = getWidth() < 900; // narrow windows: slimmer buttons so none sits on the title
+    const int btnGap = tight ? 4 : 6;
+    const auto place = [&](juce::Component& c, int wide, int slim) {
+        const int w = tight ? slim : wide;
+        c.setBounds(header.removeFromRight(w).withSizeKeepingCentre(w, 24));
+        header.removeFromRight(btnGap);
+    };
+    place(exportButton, 94, 80);
+    place(redoButton, 60, 48);
+    place(undoButton, 60, 48);
+    place(addButton, 94, 82);
+    place(audioButton, 54, 46);
+    place(levelsButton, 58, 50);
+    place(prepareButton, 66, 56);
+    place(calibrateButton, 76, 64);
 
     area.removeFromBottom(10);
     const bool narrow = area.getWidth() < 760;

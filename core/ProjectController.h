@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -57,6 +58,8 @@ public:
     bool applyPreparation(const std::vector<PreparationChange>& changes);
     // Records that the user accepts a digital clip on this track (or withdraws it).
     bool setClippingOverride(TrackId id, bool allowed);
+    // Replaces the preset snapshots embedded in the project (an undoable change). False when nothing differs.
+    bool setPresets(std::map<std::string, std::string> presets);
     bool applyArrangement(const ArrangementCandidate& candidate);
     TrackId addTrack(Track track); // gets a fresh id and goes to the unplaced list
 

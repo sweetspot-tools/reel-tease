@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "PresetStore.h"
+#include "SafetyCheck.h"
 #include "ThreeHeadSession.h"
 
 namespace reeltease::calibration
@@ -55,6 +56,8 @@ struct MeasurementRecord
     double sampleRate = 48000.0;
     double testedMaxDbfs = -200.0; // strongest level sent
     presets::PresetSelection selection; // the presets in force, as they were
+    std::string device;                 // the interface and channels used, so a later check can tell the cabling changed
+    std::vector<int> outputChannels, inputChannels;
     ChannelMeasurement left, right;
     std::int64_t latencySamples = 0;
     double imbalanceDb = 0.0;
@@ -71,6 +74,7 @@ struct RunInfo
     std::string id, date;
     DeckFlow flow = DeckFlow::ThreeHead;
     presets::PresetSelection selection;
+    RoutingPlan routing;
     double speedErrorPercent = 0.0;
     bool captureClipped = false; // the input hit full scale during the capture
     std::optional<double> zeroVuDbfs;

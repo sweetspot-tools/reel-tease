@@ -219,7 +219,7 @@ TEST_CASE("makeRecord from a verdict: valid, inconclusive, clipped and interrupt
     v.analysis.loopback.latencySamples = 1234;
     v.analysis.left.snrDb = v.analysis.right.snrDb = 40.0;
     v.analysis.left.saturationLevelDbfs = -16.0;
-    RunInfo run{"m-20261203-001", "2026-12-03", DeckFlow::ThreeHead, chain(), 0.4, false, std::nullopt};
+    RunInfo run{"m-20261203-001", "2026-12-03", DeckFlow::ThreeHead, chain(), {}, 0.4, false, std::nullopt};
 
     const auto ok = makeRecord(seq, v, run);
     CHECK(ok.status == MeasurementStatus::Valid);

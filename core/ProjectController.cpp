@@ -148,6 +148,16 @@ bool ProjectController::setClippingOverride(TrackId id, bool allowed)
     return true;
 }
 
+bool ProjectController::setPresets(std::map<std::string, std::string> presets)
+{
+    if (presets == current.presets)
+        return false;
+    auto next = current;
+    next.presets = std::move(presets);
+    commit(std::move(next));
+    return true;
+}
+
 bool ProjectController::moveUp(TrackId id)
 {
     const auto at = locate(id);

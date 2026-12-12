@@ -53,6 +53,9 @@ void baseOf(MeasurementRecord& m, const CalibrationSequence& s, const RunInfo& r
     m.sampleRate = s.options.sampleRate;
     m.testedMaxDbfs = s.peakLevelDbfs;
     m.selection = run.selection;
+    m.device = run.routing.outputDevice;
+    m.outputChannels = run.routing.outputChannels;
+    m.inputChannels = run.routing.inputChannels;
     m.speedErrorPercent = run.speedErrorPercent;
     m.zeroVuDbfs = run.zeroVuDbfs;
 }
@@ -104,6 +107,8 @@ std::string validate(const MeasurementRecord& r)
     if (r.date.empty() || !presets::validDate(r.date)) return "the measurement needs a valid date";
     if (!(r.sampleRate >= 8000.0 && r.sampleRate <= 384000.0)) return "the sample rate is out of range";
     if (r.message.size() > 400) return "the message is too long";
+    if ((!r.outputChannels.empty() && r.outputChannels.size() != 2) || (!r.inputChannels.empty() && r.inputChannels.size() != 2))
+        return "the channel lists need two channels each";
     if (r.status != MeasurementStatus::Valid)
         return {};
     const auto channel = [](const ChannelMeasurement& c, const char* name) -> std::string {
@@ -170,6 +175,12 @@ juce::var toVar(const MeasurementRecord& r)
     o->setProperty("sampleRate", r.sampleRate);
     o->setProperty("testedMaxDbfs", r.testedMaxDbfs);
     o->setProperty("selection", presets::toVar(r.selection));
+    o->setProperty("device", juce::String::fromUTF8(r.device.c_str()));
+    juce::Array<juce::var> outs, ins;
+    for (int c : r.outputChannels) outs.add(c);
+    for (int c : r.inputChannels) ins.add(c);
+    o->setProperty("outputChannels", juce::var(outs));
+    o->setProperty("inputChannels", juce::var(ins));
     o->setProperty("message", juce::String::fromUTF8(r.message.c_str()));
     juce::Array<juce::var> notes;
     for (const auto& n : r.notes) notes.add(juce::String::fromUTF8(n.c_str()));
@@ -218,6 +229,9 @@ RecordRead recordFromVar(const juce::var& v)
     const auto sel = presets::selectionFromVar(v["selection"]);
     if (!sel.ok) return fail("selection: " + sel.message);
     m.selection = sel.selection;
+    m.device = text(v, "device");
+    if (v["outputChannels"].isArray()) for (const auto& c : *v["outputChannels"].getArray()) m.outputChannels.push_back(static_cast<int>(c));
+    if (v["inputChannels"].isArray()) for (const auto& c : *v["inputChannels"].getArray()) m.inputChannels.push_back(static_cast<int>(c));
     m.message = text(v, "message");
     if (v["notes"].isArray())
         for (const auto& n : *v["notes"].getArray()) m.notes.push_back(n.toString().toStdString());
