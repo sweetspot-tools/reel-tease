@@ -60,10 +60,45 @@ PreflightResult preflightSide(const TapeSide& side, TrackSourceFactory& factory)
 }
 
 SidePlayer::SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode m,
-                       std::vector<double> gainsDb)
+                       std::vector<double> gainsDb, std::vector<std::optional<PreparationSettings>> preparations)
     : line(std::move(timeline)), mode(m), pool(line, std::move(sources), m)
 {
     setGains(gainsDb);
+    setPreparations(preparations);
+}
+
+// One audition path per track, set to the Prepared path at once when the track has accepted settings: a recording
+// hears the preparation from the first sample, with no crossfade from the original.
+void SidePlayer::setPreparations(const std::vector<std::optional<PreparationSettings>>& preparations)
+{
+    prepCount = std::max(preparations.size(), trackGainCount);
+    prep = std::make_unique<LoudnessMatchedAudition[]>(prepCount);
+    for (std::size_t i = 0; i < prepCount; ++i)
+    {
+        prep[i].prepare(line.deviceRate());
+        const PreparationSettings* s = i < preparations.size() && preparations[i] ? &*preparations[i] : nullptr;
+        prep[i].configure(s ? *s : PreparationSettings{}, recordingMatch());
+        prep[i].snap(s ? AuditionPath::Prepared : AuditionPath::Original);
+    }
+}
+
+void SidePlayer::setPreparation(int trackIndex, const PreparationSettings& settings, const LoudnessMatch& match)
+{
+    if (trackIndex >= 0 && static_cast<std::size_t>(trackIndex) < prepCount)
+        prep[static_cast<std::size_t>(trackIndex)].configure(settings, match);
+}
+
+void SidePlayer::selectPath(AuditionPath path) noexcept
+{
+    for (std::size_t i = 0; i < prepCount; ++i)
+        prep[i].select(path);
+}
+
+PreparationReport SidePlayer::preparationReport(int trackIndex) const noexcept
+{
+    if (trackIndex < 0 || static_cast<std::size_t>(trackIndex) >= prepCount)
+        return {};
+    return prep[static_cast<std::size_t>(trackIndex)].graphReport();
 }
 
 void SidePlayer::setGains(const std::vector<double>& gainsDb)
@@ -85,9 +120,14 @@ SidePlayer::SidePlayer(const TapeSide& side, std::vector<std::unique_ptr<TrackSo
     : line(timelineFor(side, sources, deviceRate)), mode(m), pool(line, std::move(sources), m)
 {
     std::vector<double> gains;
+    std::vector<std::optional<PreparationSettings>> preparations;
     for (const auto& t : side.tracks)
+    {
         gains.push_back(t.gainDb);
+        preparations.push_back(t.preparation);
+    }
     setGains(gains);
+    setPreparations(preparations);
 }
 
 bool SidePlayer::prime(std::chrono::milliseconds timeout)
@@ -129,6 +169,8 @@ void SidePlayer::render(float* const* outputs, int numChannels, int numSamples) 
             }
 
             const auto index = static_cast<std::size_t>(seg.trackIndex);
+            if (index < prepCount)
+                prep[index].process(outputs[0] + written, outputs[1] + written, static_cast<int>(span));
             const double db = index < trackGainCount ? trackGains[index].load(std::memory_order_relaxed) : 0.0;
             if (seg.trackIndex != activeTrack)
             {

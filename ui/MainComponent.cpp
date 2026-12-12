@@ -42,7 +42,7 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &exportButton, &audioButton, &levelsButton, &undoButton, &redoButton, &transport })
+                                                             &exportButton, &audioButton, &levelsButton, &prepareButton, &undoButton, &redoButton, &transport })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
@@ -50,9 +50,13 @@ MainComponent::MainComponent(CassetteProject project)
     exportButton.onClick = [this] { exportPlaylists(); };
     audioButton.onClick = [this] { openAudioSettings(); };
     levelsButton.onClick = [this] { openLevels(); };
+    prepareButton.onClick = [this] { openPrepare(); };
     engine.setPeakProvider([this](const Track& t) -> std::optional<double> {
         const auto m = measurements.find(t.id.value);
-        return m != measurements.end() && m->second.valid ? std::optional<double>(m->second.samplePeakDb) : std::nullopt;
+        if (m != measurements.end() && m->second.valid)
+            return std::optional<double>(m->second.samplePeakDb);
+        const auto e = prepareController.evidenceFor(t.id);
+        return e && e->valid ? std::optional<double>(e->samplePeakDb) : std::nullopt;
     });
 
     formats.registerBasicFormats();
@@ -119,6 +123,51 @@ void MainComponent::openAudioSettings()
     options.useNativeTitleBar = false;
     options.resizable = false;
     audioDialog = options.launchAsync();
+}
+
+void MainComponent::applyListen(PreparePanel::Listen listen)
+{
+    listenMode = listen;
+    const auto& p = controller.project();
+    const auto playing = engine.transport();
+    if (playing.state != audio::EngineState::Playing || playing.mode != audio::TransportMode::Side)
+        return;
+    const auto& tracks = (playing.side == audio::SideId::A ? p.sideA : p.sideB).tracks;
+    for (const auto& t : tracks)
+    {
+        if (!t.preparation)
+            continue;
+        audio::LoudnessMatch match = audio::recordingMatch();
+        if (listen != PreparePanel::Listen::Recording)
+        {
+            const auto e = prepareController.evidenceFor(t.id);
+            match = e ? audio::matchFromEvidence(e->lufs, *t.preparation) : audio::unavailableMatch("the track has not been analysed");
+        }
+        engine.setPreparation(t.id, *t.preparation, match);
+    }
+    engine.selectAudition(listen == PreparePanel::Listen::Original ? audio::AuditionPath::Original : audio::AuditionPath::Prepared);
+}
+
+void MainComponent::openPrepare()
+{
+    if (prepareDialog != nullptr)
+    {
+        prepareDialog->toFront(true);
+        return;
+    }
+    auto content = std::make_unique<PreparePanel>(prepareController, controller, trackSources);
+    prepareView = content.get();
+    content->onListen = [this](PreparePanel::Listen l) { applyListen(l); };
+
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = "Prepare for tape";
+    options.dialogBackgroundColour = fairy_juce::colours::panel;
+    options.content.setOwned(content.release());
+    options.componentToCentreAround = this;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    prepareDialog = options.launchAsync();
 }
 
 void MainComponent::openLevels()
@@ -235,9 +284,21 @@ void MainComponent::play(audio::SideId side)
 {
     if (!ensureRouting())
         return;
+    // An unresolved digital clip blocks playback until the user has recorded that they accept it (Prepare > Allow clipping).
+    {
+        juce::String blocked;
+        const auto& tracks = (side == audio::SideId::A ? controller.project().sideA : controller.project().sideB).tracks;
+        for (const auto& b : prepareController.playbackBlocks())
+            for (std::size_t i = 0; i < tracks.size(); ++i)
+                if (tracks[i].id == b.id)
+                    blocked << "\n- track " << static_cast<int>(i) + 1 << ": " << juce::String::fromUTF8(b.reason.c_str());
+        if (blocked.isNotEmpty())
+            return showPlaybackMessage("Playback is blocked by a possible digital clip. Fix the level, or open Prepare and allow it:" + blocked);
+    }
     engine.stop();
     engine.prepare(makeSnapshot());
     reportStart(engine.startSide(side));
+    applyListen(listenMode);
     timerCallback();
 }
 
@@ -290,6 +351,8 @@ MainComponent::~MainComponent()
         delete dialog; // its content refers to our device backend
     if (auto* dialog = levelsDialog.getComponent())
         delete dialog; // its content refers to the controller and the measurements
+    if (auto* dialog = prepareDialog.getComponent())
+        delete dialog; // its content refers to the controllers
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
@@ -302,6 +365,8 @@ void MainComponent::projectChanged()
     chooser.projectChanged();
     if (levelsView != nullptr)
         levelsView->refresh();
+    if (prepareView != nullptr)
+        prepareView->refresh();
     {
         // A gain changed while its side plays is heard at once, smoothed.
         const auto t = engine.transport();
@@ -324,14 +389,16 @@ void MainComponent::paintOverChildren(juce::Graphics& g)
     g.drawText("REEL TEASE", getLocalBounds().removeFromTop(44).reduced(18, 0), juce::Justification::centredLeft, false);
     g.setFont(RackLookAndFeel::silkscreenFont(9.0f, 0.1f));
     g.setColour(fairy_juce::colours::silkscreen);
-    g.drawText("FAIRY TAPES", getLocalBounds().removeFromTop(44).reduced(18, 0), juce::Justification::centredRight, false);
+    if (getWidth() >= 900)
+        g.drawText("FAIRY TAPES", getLocalBounds().removeFromTop(44).reduced(18, 0), juce::Justification::centredRight, false);
 }
 
 void MainComponent::resized()
 {
     auto area = getLocalBounds().reduced(14, 0);
     auto header = area.removeFromTop(44);
-    header.removeFromRight(92);
+    if (getWidth() >= 900)
+        header.removeFromRight(92); // room for the brand mark; narrower windows drop it to keep the buttons clear of the title
     exportButton.setBounds(header.removeFromRight(94).withSizeKeepingCentre(94, 24));
     header.removeFromRight(6);
     redoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
@@ -343,6 +410,8 @@ void MainComponent::resized()
     audioButton.setBounds(header.removeFromRight(54).withSizeKeepingCentre(54, 24));
     header.removeFromRight(6);
     levelsButton.setBounds(header.removeFromRight(58).withSizeKeepingCentre(58, 24));
+    header.removeFromRight(6);
+    prepareButton.setBounds(header.removeFromRight(66).withSizeKeepingCentre(66, 24));
 
     area.removeFromBottom(10);
     const bool narrow = area.getWidth() < 760;

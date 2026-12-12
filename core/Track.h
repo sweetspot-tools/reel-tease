@@ -38,6 +38,9 @@ struct Track
     bool trimLinked = true;
     // Tape preparation the user accepted for this track; empty = none. Separate from any regenerated proposal.
     std::optional<PreparationSettings> preparation;
+    // The user explicitly accepted that this track may clip digitally when played; recorded in the project. Without it,
+    // a predicted clip blocks playback.
+    bool clippingOverride = false;
     // Identity of the file when it was last inspected (0 = not recorded); lets a reopened project notice a changed file.
     std::int64_t fileSizeBytes = 0;
     std::int64_t fileModifiedMillis = 0;

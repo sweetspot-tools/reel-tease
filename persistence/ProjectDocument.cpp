@@ -72,6 +72,8 @@ juce::var trackToVar(const Track& t, const juce::File& projectFolder)
     o->setProperty("previewIntroMicros", micros(t.transition.previewIntro));
     o->setProperty("gainDb", t.gainDb);
     o->setProperty("trimLinked", t.trimLinked);
+    if (t.clippingOverride)
+        o->setProperty("clippingOverride", true);
     if (t.preparation)
     {
         const auto& p = *t.preparation;
@@ -204,6 +206,12 @@ Track readTrack(const juce::var& v, const juce::File& projectFolder, bool& missi
         if (!v["trimLinked"].isBool())
             refuse("\"trimLinked\" in " + where + " is not true or false");
         t.trimLinked = static_cast<bool>(v["trimLinked"]);
+    }
+    if (has(v, "clippingOverride"))
+    {
+        if (!v["clippingOverride"].isBool())
+            refuse("\"clippingOverride\" in " + where + " is not true or false");
+        t.clippingOverride = static_cast<bool>(v["clippingOverride"]);
     }
     if (has(v, "preparation"))
     {

@@ -48,6 +48,15 @@ public:
     bool detachTrim(TrackId id);
     bool attachTrim(TrackId id);
     bool applyTrim(const std::vector<TrimChange>& changes);
+    // Tape preparation: what the user accepted, per track (empty = none). One undo step for the whole set. A no-op is false.
+    struct PreparationChange
+    {
+        TrackId id;
+        std::optional<PreparationSettings> settings;
+    };
+    bool applyPreparation(const std::vector<PreparationChange>& changes);
+    // Records that the user accepts a digital clip on this track (or withdraws it).
+    bool setClippingOverride(TrackId id, bool allowed);
     bool applyArrangement(const ArrangementCandidate& candidate);
     TrackId addTrack(Track track); // gets a fresh id and goes to the unplaced list
 

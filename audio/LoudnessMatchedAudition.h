@@ -54,6 +54,9 @@ LoudnessMatch matchFromEvidence(double originalLufs, const PreparationSettings& 
 // No loudness known (not analysed, unreadable, silent, stale).
 LoudnessMatch unavailableMatch(const std::string& why);
 
+// For the recording itself: the Prepared path is heard as prepared, with no compensation.
+LoudnessMatch recordingMatch();
+
 class LoudnessMatchedAudition
 {
 public:
@@ -66,7 +69,8 @@ public:
     void prepare(double sampleRate);
     // Control thread: the graph's settings and the compensation. A match that cannot compare keeps the Original path.
     bool configure(const PreparationSettings& settings, const LoudnessMatch& match, double peakCeilingDb = kDefaultPeakCeilingDb);
-    void select(AuditionPath path) noexcept; // honoured only when the match can compare
+    void select(AuditionPath path) noexcept; // honoured only when the match can compare; crossfades
+    void snap(AuditionPath path) noexcept;   // before audio runs: take the path at once, no fade
     AuditionPath selected() const noexcept { return target_.load(std::memory_order_relaxed) ? AuditionPath::Prepared : AuditionPath::Original; }
     int latencySamples() const noexcept { return latency_; }
     // Stage latency of the prepared path in samples (zero today: every stage is zero-latency); the original path is delayed by it.
@@ -76,6 +80,7 @@ public:
     void process(float* left, float* right, int numSamples) noexcept;
 
     PreparationGraph& graph() noexcept { return graph_; }
+    PreparationReport graphReport() const noexcept { return graph_.report(); }
     const LoudnessMatch& match() const noexcept { return match_; }
 
 private:
@@ -87,7 +92,7 @@ private:
     int latency_ = 0;
     double mix_ = 0.0; // 0 = original, 1 = prepared
     double mixStep_ = 0.0;
-    double compensation_ = 1.0;
+    std::atomic<double> compensation_{1.0};
     double compensationSmoothed_ = 1.0;
     double compCoef_ = 0.0;
 

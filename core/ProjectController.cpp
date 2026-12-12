@@ -109,6 +109,45 @@ bool ProjectController::applyTrim(const std::vector<TrimChange>& changes)
     return true;
 }
 
+bool ProjectController::applyPreparation(const std::vector<PreparationChange>& changes)
+{
+    auto next = current;
+    bool any = false;
+    for (const auto& c : changes)
+    {
+        if (c.settings && !c.settings->valid())
+            return false; // nothing is applied when any of it is invalid
+        for (auto list : { ListId::SideA, ListId::SideB, ListId::Unplaced })
+            for (auto& t : listOf(next, list))
+                if (t.id == c.id && t.preparation != c.settings)
+                {
+                    t.preparation = c.settings;
+                    any = true;
+                }
+    }
+    if (!any)
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool ProjectController::setClippingOverride(TrackId id, bool allowed)
+{
+    auto next = current;
+    bool any = false;
+    for (auto list : { ListId::SideA, ListId::SideB, ListId::Unplaced })
+        for (auto& t : listOf(next, list))
+            if (t.id == id && t.clippingOverride != allowed)
+            {
+                t.clippingOverride = allowed;
+                any = true;
+            }
+    if (!any)
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
 bool ProjectController::moveUp(TrackId id)
 {
     const auto at = locate(id);

@@ -53,14 +53,16 @@ bool AudioEngine::predictClipping(const TapeSide& tapeSide, int firstIndexInSide
     for (std::size_t i = 0; i < tapeSide.tracks.size(); ++i)
     {
         const auto& t = tapeSide.tracks[i];
-        if (!(t.gainDb > 0.0))
+        // Trim and the preparation's gain stage both add to the file (peak control is not counted on: it is a margin).
+        const double gain = t.gainDb + (t.preparation && !t.preparation->bypass ? t.preparation->gainDb : 0.0);
+        if (!(gain > 0.0) || t.clippingOverride)
             continue;
         const auto peak = peakProvider ? peakProvider(t) : std::nullopt;
         std::string message;
         if (!peak)
-            message = "a boost of +" + oneDecimal(t.gainDb) + " dB needs the file measured first: analyse the levels";
-        else if (*peak + t.gainDb > 1.0e-9)
-            message = "with its gain this track would reach " + oneDecimal(*peak + t.gainDb) + " dBFS, past digital full scale";
+            message = "a boost of +" + oneDecimal(gain) + " dB needs the file measured first: analyse the levels";
+        else if (*peak + gain > 1.0e-9)
+            message = "with its gain this track would reach " + oneDecimal(*peak + gain) + " dBFS, past digital full scale";
         else
             continue;
         problems.push_back({firstIndexInSide + static_cast<int>(i), t.path, message});
@@ -77,6 +79,33 @@ void AudioEngine::setLiveGain(TrackId id, double gainDb)
     for (std::size_t i = 0; i < tracks.size(); ++i)
         if (tracks[i].id == id)
             player->setTrackGainDb(static_cast<int>(i), gainDb);
+}
+
+void AudioEngine::setPreparation(TrackId id, const PreparationSettings& settings, const LoudnessMatch& match)
+{
+    if (!player || !snapshot || mode.load() != TransportMode::Side)
+        return;
+    const auto& tracks = snapshot->side(playingSide).tracks;
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].id == id)
+            player->setPreparation(static_cast<int>(i), settings, match);
+}
+
+void AudioEngine::selectAudition(AuditionPath path)
+{
+    if (player)
+        player->selectPath(path);
+}
+
+PreparationReport AudioEngine::preparationReport(TrackId id) const
+{
+    if (!player || !snapshot || mode.load() != TransportMode::Side)
+        return {};
+    const auto& tracks = snapshot->side(playingSide).tracks;
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].id == id)
+            return player->preparationReport(static_cast<int>(i));
+    return {};
 }
 
 EngineResult AudioEngine::startSide(SideId which)
@@ -136,7 +165,8 @@ EngineResult AudioEngine::startPreview(SideId which, int transition, Duration ta
     const auto rate = backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0;
     auto timeline = buildPreviewTimeline(*plan, preflight.sources[0]->info(), preflight.sources[1]->info(), rate);
     auto next = std::make_unique<SidePlayer>(std::move(timeline), std::move(preflight.sources), ReaderMode::Threaded,
-                                      std::vector<double>{pair.tracks[0].gainDb, pair.tracks[1].gainDb});
+                                      std::vector<double>{pair.tracks[0].gainDb, pair.tracks[1].gainDb},
+                                      std::vector<std::optional<PreparationSettings>>{pair.tracks[0].preparation, pair.tracks[1].preparation});
     return launch(which, std::move(next), TransportMode::Preview, transition);
 }
 

@@ -224,3 +224,67 @@ TEST_CASE("levels: measurements give a proposal, Apply makes one undo step", "[u
     CHECK(controller.project().sideA.tracks[0].gainDb == 0.0);
     CHECK_FALSE(controller.canUndo());
 }
+
+TEST_CASE("prepare panel: states as text, Apply All, user edits kept", "[ui][prepare]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    ProjectController controller(sample());
+    preparation::PrepareController prepare(controller);
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    audio::JuceTrackSourceFactory factory(formats);
+
+    // the sample tracks carry no recorded file identity; record it as the importer would, so evidence is not stale
+    {
+        auto p = controller.project();
+        for (auto* list : { &p.sideA.tracks, &p.sideB.tracks, &p.unplaced })
+            for (auto& t : *list)
+                t.fileSizeBytes = 1;
+        controller.replaceProject(p);
+    }
+    // evidence for the sample project's seven tracks: one hot master, one clipped source, the rest alike
+    const double lufs[] = { -14.0, -14.0, -8.0, -14.0, -14.0, -14.0, -14.0 };
+    const double peak[] = { -3.0, -3.0, -3.0, -3.0, 0.0, -3.0, -3.0 };
+    const int token = prepare.beginAnalysis();
+    std::size_t n = 0;
+    for (const auto* list : { &controller.project().sideA.tracks, &controller.project().sideB.tracks, &controller.project().unplaced })
+        for (const auto& t : *list)
+        {
+            TrackMeasurement m;
+            m.id = t.id;
+            m.lufs = lufs[n];
+            m.samplePeakDb = peak[n];
+            m.rmsDb = lufs[n] - 1.5;
+            auto e = preparation::makeEvidence(m, t);
+            prepare.deliver(token, e);
+            ++n;
+        }
+    prepare.finishAnalysis(token);
+    prepare.prepareAll();
+
+    ui::PreparePanel panel(prepare, controller, factory);
+    panel.refresh();
+    REQUIRE(panel.numRows() == 7);
+    CHECK(panel.statuses()[2].label == "ADAPT");
+    CHECK(panel.statuses()[4].label == "WARNING");
+    CHECK(panel.statuses()[0].label == "READY");
+
+    panel.selectRow(4);
+    CHECK(panel.detailText().contains("WARNING"));
+    CHECK(panel.detailText().contains("BLOCKS PLAYBACK"));
+
+    auto image = panel.createComponentSnapshot(panel.getLocalBounds(), false, 1.0f);
+    if (const char* dir = std::getenv("REEL_TEASE_RENDER_DIR"))
+    {
+        juce::FileOutputStream stream(juce::File(dir).getChildFile("prepare.png"));
+        stream.setPosition(0);
+        stream.truncate();
+        juce::PNGImageFormat().writeImageToStream(image, stream);
+    }
+
+    panel.applyAll();
+    CHECK(controller.project().sideA.tracks[2].preparation.has_value());
+    CHECK_FALSE(controller.project().sideB.tracks[1].preparation.has_value()); // the clipped one: left alone
+    REQUIRE(controller.undo());
+    CHECK_FALSE(controller.project().sideA.tracks[2].preparation.has_value());
+}

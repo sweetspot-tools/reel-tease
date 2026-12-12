@@ -3,10 +3,12 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "GainStage.h"
+#include "LoudnessMatchedAudition.h"
 #include "SideTimeline.h"
 #include "TapeSide.h"
 #include "TrackReaderPool.h"
@@ -39,7 +41,7 @@ class SidePlayer
 public:
     // For a prepared timeline (transition previews): `sources` are in the order of its Track segments.
     SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode mode,
-               std::vector<double> trackGainsDb = {});
+               std::vector<double> trackGainsDb = {}, std::vector<std::optional<PreparationSettings>> preparations = {});
     SidePlayer(const TapeSide& side, std::vector<std::unique_ptr<TrackSource>> sources, double deviceRate, ReaderMode mode);
 
     void fill() { pool.fill(); } // Manual mode: top up the read-ahead
@@ -50,6 +52,12 @@ public:
 
     // Changes a track's gain while playing; the change is smoothed. Any thread.
     void setTrackGainDb(int trackIndex, double gainDb) noexcept;
+
+    // Tape preparation of one track (empty settings = none). `match` is how the Prepared path is levelled when it is
+    // compared with the Original; recordingMatch() plays it as it is. Control thread; safe while rendering.
+    void setPreparation(int trackIndex, const PreparationSettings& settings, const LoudnessMatch& match);
+    void selectPath(AuditionPath path) noexcept; // fades
+    PreparationReport preparationReport(int trackIndex) const noexcept;
 
     const SideTimeline& timeline() const noexcept { return line; }
     std::int64_t position() const noexcept { return pos.load(std::memory_order_acquire); }
@@ -64,12 +72,15 @@ public:
 
 private:
     void setGains(const std::vector<double>& gainsDb);
+    void setPreparations(const std::vector<std::optional<PreparationSettings>>& preparations);
 
     SideTimeline line;
     ReaderMode mode;
     TrackReaderPool pool;
     GainStage gain;
     std::unique_ptr<std::atomic<double>[]> trackGains;
+    std::unique_ptr<LoudnessMatchedAudition[]> prep;
+    std::size_t prepCount = 0;
     std::size_t trackGainCount = 0;
     int activeTrack = -1;
     std::atomic<std::int64_t> clipped{0};

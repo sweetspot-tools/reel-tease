@@ -3,6 +3,7 @@
 #include <thread>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 
 #include "AudioEngine.h"
 #include "FakeAudioDeviceBackend.h"
@@ -483,4 +484,69 @@ TEST_CASE("real files play through the JUCE track source: stereo exact, mono on 
     CHECK(failed.problems[0].message == "file not found");
 
     dir.deleteRecursively();
+}
+
+namespace
+{
+std::vector<std::unique_ptr<TrackSource>> threeSources()
+{
+    std::vector<std::unique_ptr<TrackSource>> v;
+    for (int i = 0; i < 3; ++i)
+        v.push_back(sine(440.0, 1.0, 48000.0, 0.1f));
+    return v;
+}
+
+double peakOfRange(const std::vector<float>& v, std::size_t from, std::size_t to)
+{
+    float p = 0.0f;
+    for (std::size_t i = from; i < to && i < v.size(); ++i)
+        p = std::max(p, std::abs(v[i]));
+    return static_cast<double>(p);
+}
+} // namespace
+
+TEST_CASE("accepted preparation is heard on the track that has it, and only on that track", "[audio][player][preparation]")
+{
+    TapeSide side;
+    side.tracks = {makeTrack(1, 0.1), makeTrack(2, 0.1), makeTrack(3, 0.1)};
+    side.tracks[0].preparation = PreparationSettings{.gainDb = 6.0};
+    side.tracks[2].preparation = PreparationSettings{.bypass = true, .gainDb = -6.0}; // configured but bypassed
+    SidePlayer player(side, threeSources(),
+                      48000.0, ReaderMode::Manual);
+    const auto out = renderAll(player, 480);
+    const std::size_t second = 48000 + 4800, third = 2 * second;
+    CHECK(peakOfRange(out.left, 24000, 48000) == Catch::Approx(0.1 * 1.9953).margin(0.002)); // +6 dB
+    CHECK(peakOfRange(out.left, second + 1000, second + 48000) == Catch::Approx(0.1).margin(0.0005)); // none
+    CHECK(peakOfRange(out.left, third + 1000, third + 48000) == Catch::Approx(0.1).margin(0.0005)); // bypass: untouched
+}
+
+TEST_CASE("the prepared track starts prepared, with no crossfade from the original", "[audio][player][preparation]")
+{
+    TapeSide side;
+    side.tracks = {makeTrack(1, 0.0)};
+    side.tracks[0].preparation = PreparationSettings{.gainDb = 6.0};
+    SidePlayer player(side, sources(ramp(2000, 48000.0, 1e-4f)), 48000.0, ReaderMode::Manual);
+    const auto out = renderAll(player, 500);
+    // the very first samples carry the full gain already (a ramp sample times +6 dB), not 0 dB fading up
+    CHECK(out.left[1000] == Catch::Approx(rampValue(1000, 1e-4f) * 1.9953f).epsilon(0.01));
+}
+
+TEST_CASE("Original / Prepared can be switched while a side plays", "[audio][player][preparation]")
+{
+    TapeSide side;
+    side.tracks = {makeTrack(1, 0.0)};
+    side.tracks[0].preparation = PreparationSettings{.gainDb = 6.0};
+    SidePlayer player(side, sources(sine(440.0, 1.0, 48000.0, 0.1f)), 48000.0, ReaderMode::Manual);
+    player.setPreparation(0, PreparationSettings{.gainDb = 6.0}, matchFromEvidence(-20.0, PreparationSettings{.gainDb = 6.0}));
+    player.selectPath(AuditionPath::Original);
+    std::vector<float> l(24000), r(24000);
+    float* ptrs[2] = {l.data(), r.data()};
+    player.fill();
+    player.render(ptrs, 2, 24000);
+    CHECK(peakOfRange(l, 12000, 24000) == Catch::Approx(0.1).margin(0.0005)); // original
+    player.selectPath(AuditionPath::Prepared);
+    player.fill();
+    player.render(ptrs, 2, 24000);
+    // prepared and compensated by -6 dB: the same level as the original, so the switch cannot win on loudness
+    CHECK(peakOfRange(l, 12000, 24000) == Catch::Approx(0.1).margin(0.002));
 }

@@ -36,6 +36,15 @@ LoudnessMatch unavailableMatch(const std::string& why)
     return m;
 }
 
+LoudnessMatch recordingMatch()
+{
+    LoudnessMatch m;
+    m.quality = MatchQuality::Measured;
+    m.compensationDb = 0.0;
+    m.label = "Recording: the prepared signal as it is, no level compensation";
+    return m;
+}
+
 LoudnessMatch matchByRendering(const std::vector<float>& left, const std::vector<float>& right, double rate,
                                const PreparationSettings& settings, double ceiling)
 {
@@ -98,7 +107,8 @@ void LoudnessMatchedAudition::prepare(double rate)
     mixStep_ = 1.0 / (0.020 * rate);
     compCoef_ = std::exp(-1.0 / (0.005 * rate));
     mix_ = 0.0;
-    compensation_ = compensationSmoothed_ = 1.0;
+    compensation_.store(1.0);
+    compensationSmoothed_ = 1.0;
     std::fill(delayL_.begin(), delayL_.end(), 0.0f);
     std::fill(delayR_.begin(), delayR_.end(), 0.0f);
     delayPos_ = 0;
@@ -112,7 +122,7 @@ bool LoudnessMatchedAudition::configure(const PreparationSettings& settings, con
     if (!graph_.configure(settings, ceiling))
         return false;
     match_ = match;
-    compensation_ = std::pow(10.0, match.compensationDb / 20.0);
+    compensation_.store(std::pow(10.0, match.compensationDb / 20.0));
     allowed_.store(match.canCompare());
     if (!match.canCompare())
         target_.store(false); // never leave a comparison running without a level match
@@ -122,6 +132,13 @@ bool LoudnessMatchedAudition::configure(const PreparationSettings& settings, con
 void LoudnessMatchedAudition::select(AuditionPath path) noexcept
 {
     target_.store(path == AuditionPath::Prepared && allowed_.load());
+}
+
+void LoudnessMatchedAudition::snap(AuditionPath path) noexcept
+{
+    select(path);
+    mix_ = target_.load() ? 1.0 : 0.0;
+    compensationSmoothed_ = compensation_.load();
 }
 
 bool LoudnessMatchedAudition::setPreparedLatency(int samples) noexcept
@@ -170,7 +187,8 @@ void LoudnessMatchedAudition::process(float* left, float* right, int numSamples)
                     mix_ = std::min(mixTarget, mix_ + mixStep_);
                 else if (mix_ > mixTarget)
                     mix_ = std::max(mixTarget, mix_ - mixStep_);
-                compensationSmoothed_ = compensation_ + (compensationSmoothed_ - compensation_) * compCoef_;
+                const double comp = compensation_.load(std::memory_order_relaxed);
+                compensationSmoothed_ = comp + (compensationSmoothed_ - comp) * compCoef_;
                 const double pL = static_cast<double>(scratchL_[static_cast<std::size_t>(i)]) * compensationSmoothed_;
                 const double pR = static_cast<double>(scratchR_[static_cast<std::size_t>(i)]) * compensationSmoothed_;
                 l[i] = static_cast<float>(oL + (pL - static_cast<double>(oL)) * mix_);

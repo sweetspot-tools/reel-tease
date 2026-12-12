@@ -70,7 +70,8 @@ add_library(reel_tease_preparation STATIC
     preparation/PreparationProposal.cpp
     preparation/PreparationJson.cpp
     preparation/SequenceContext.cpp
-    preparation/PreparationEngine.cpp)
+    preparation/PreparationEngine.cpp
+    preparation/PrepareController.cpp)
 target_include_directories(reel_tease_preparation PUBLIC preparation)
 target_link_libraries(reel_tease_preparation PUBLIC reel_tease_core reel_tease_analysis juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
@@ -118,11 +119,12 @@ add_library(reel_tease_ui STATIC
     ui/TransportComponent.cpp
     ui/MeterComponent.cpp
     ui/LevelsComponent.cpp
+    ui/PreparePanel.cpp
     ui/AudioSettingsComponent.cpp
     ui/MainComponent.cpp)
 target_include_directories(reel_tease_ui PUBLIC ui)
 target_link_libraries(reel_tease_ui PUBLIC
-    reel_tease_core reel_tease_files reel_tease_export reel_tease_audio_juce fairy_juce_ui::fairy_juce_ui
+    reel_tease_core reel_tease_files reel_tease_export reel_tease_preparation reel_tease_audio_juce fairy_juce_ui::fairy_juce_ui
     juce::juce_gui_basics juce::juce_audio_utils
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 

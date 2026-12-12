@@ -6,7 +6,7 @@
 //     "sides": { "A": { capacityMicros, preRollMicros, postRollMicros, tracks: [id, ...] }, "B": { ... } },
 //     "unplaced": [id, ...],
 //     "tracks": [ { id, path, absolutePath, title, artist, durationMicros, pauseMicros, previewTailMicros,
-//                   previewIntroMicros, fileSizeBytes, fileModifiedMillis, gainDb, trimLinked, preparation? }, ... ],
+//                   previewIntroMicros, fileSizeBytes, fileModifiedMillis, gainDb, trimLinked, preparation?, clippingOverride? }, ... ],
 //     "presets": { "<kind>": { ... } } }
 //
 // All times are whole microseconds. `path` is relative to the project file when possible, with forward slashes;

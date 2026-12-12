@@ -83,6 +83,11 @@ public:
     void setPeakProvider(PeakProvider provider) { peakProvider = std::move(provider); }
     // Changes one track's gain while its side plays (smoothed). The track is found by id in the side being played.
     void setLiveGain(TrackId id, double gainDb);
+    // Tape preparation while a side or preview plays: one track's settings (found by id) and how Original / Prepared are
+    // levelled, and which of the two is heard. Safe while playing.
+    void setPreparation(TrackId id, const PreparationSettings& settings, const LoudnessMatch& match);
+    void selectAudition(AuditionPath path);
+    PreparationReport preparationReport(TrackId id) const;
     const std::vector<PreflightProblem>& preflightProblems() const noexcept { return problems; }
 
     TransportSnapshot transport() const noexcept;
