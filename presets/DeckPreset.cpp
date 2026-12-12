@@ -48,6 +48,20 @@ std::string validate(const DeckPreset& p)
             (p.vuReferenceDbu->provenance.source != Source::Factory && p.vuReferenceDbu->provenance.date.empty()))
             return "the 0 VU level needs a valid date";
     }
+    if (p.counter)
+    {
+        const auto& c = *p.counter;
+        if (p.factory)
+            return "a factory deck has no counter readings";
+        if (c.cassetteMinutes < 10 || c.cassetteMinutes > 180)
+            return "the cassette length for the counter readings must be between 10 and 180 minutes";
+        if (static_cast<int>(c.points.size()) > kMaxCounterPoints)
+            return "there are too many counter readings";
+        if (c.provenance.source == Source::Factory || c.provenance.date.empty() || !validDate(c.provenance.date))
+            return "the counter readings need a date";
+        if (const auto fit = calibration::TapeCounterModel::fit(c.points); !fit.model)
+            return "the counter readings: " + fit.reason;
+    }
     if (!validDate(p.provenance.date))
         return "the date must be YYYY-MM-DD";
     if (p.factory != (p.provenance.source == Source::Factory))
@@ -72,6 +86,22 @@ juce::var toVar(const DeckPreset& p)
         o->setProperty("vuReferenceDbu", json::toVar(*p.vuReferenceDbu));
     o->setProperty("meterNote", juce::String::fromUTF8(p.meterNote.c_str()));
     o->setProperty("notes", juce::String::fromUTF8(p.notes.c_str()));
+    if (p.counter)
+    {
+        auto* c = new juce::DynamicObject();
+        juce::Array<juce::var> pts;
+        for (const auto& pt : p.counter->points)
+        {
+            auto* e = new juce::DynamicObject();
+            e->setProperty("seconds", pt.seconds);
+            e->setProperty("counter", pt.counter);
+            pts.add(juce::var(e));
+        }
+        c->setProperty("points", pts);
+        c->setProperty("cassetteMinutes", p.counter->cassetteMinutes);
+        c->setProperty("provenance", json::toVar(p.counter->provenance));
+        o->setProperty("counter", juce::var(c));
+    }
     o->setProperty("provenance", json::toVar(p.provenance));
     return juce::var(o);
 }
@@ -110,6 +140,32 @@ DeckRead deckFromVar(const juce::var& v)
     }
     p.meterNote = json::text(v, "meterNote");
     p.notes = json::text(v, "notes");
+    if (v.hasProperty("counter"))
+    {
+        const auto& cv = v["counter"];
+        CounterCalibration c;
+        double minutes = 0.0;
+        const auto* pts = cv.isObject() ? cv["points"].getArray() : nullptr;
+        const auto cprov = cv.isObject() ? json::provenanceFromVar(cv["provenance"]) : std::nullopt;
+        if (pts == nullptr || !json::number(cv, "cassetteMinutes", minutes) || !cprov)
+        {
+            r.message = "the counter readings are not valid";
+            return r;
+        }
+        c.cassetteMinutes = static_cast<int>(minutes);
+        c.provenance = *cprov;
+        for (const auto& e : *pts)
+        {
+            calibration::CounterPoint pt;
+            if (!json::number(e, "seconds", pt.seconds) || !json::number(e, "counter", pt.counter))
+            {
+                r.message = "a counter reading is not valid";
+                return r;
+            }
+            c.points.push_back(pt);
+        }
+        p.counter = std::move(c);
+    }
     const auto prov = json::provenanceFromVar(v["provenance"]);
     if (!prov) { r.message = "the provenance is missing or invalid"; return r; }
     p.provenance = *prov;

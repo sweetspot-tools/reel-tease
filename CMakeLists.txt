@@ -94,7 +94,7 @@ add_library(reel_tease_presets STATIC
     presets/PresetStore.cpp)
 target_include_directories(reel_tease_presets PUBLIC presets)
 target_compile_definitions(reel_tease_presets PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(reel_tease_presets PUBLIC juce::juce_core
+target_link_libraries(reel_tease_presets PUBLIC juce::juce_core reel_tease_calibration
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # Tape preparation: evidence, proposals and their JSON.

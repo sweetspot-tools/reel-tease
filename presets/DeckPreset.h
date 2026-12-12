@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "AudioInterfacePreset.h"
+#include "TapeCounter.h"
 
 namespace reeltease::presets
 {
@@ -27,6 +28,18 @@ enum class NoiseReduction
 const char* toString(HeadConfig h) noexcept;
 const char* toString(NoiseReduction n) noexcept;
 
+// What the user read off the deck's own counter at known tape times, for one cassette length. The model that turns
+// these into counter values lives in calibration/TapeCounter.*; a factory deck never carries any.
+struct CounterCalibration
+{
+    std::vector<calibration::CounterPoint> points; // time from the start of the tape (seconds), what the counter showed
+    int cassetteMinutes = 0;                        // the length of the cassette the readings were taken on (C60 = 60)
+    Provenance provenance;
+    bool operator==(const CounterCalibration&) const noexcept = default;
+};
+
+inline constexpr int kMaxCounterPoints = 12;
+
 struct DeckPreset
 {
     std::string id;
@@ -38,6 +51,7 @@ struct DeckPreset
     std::optional<Value> vuReferenceDbu;       // analog level at which the meter reads 0 VU, if documented or measured
     std::string meterNote;                     // what the meter is (VU, PPM, LED bar) and its reference
     std::string notes;
+    std::optional<CounterCalibration> counter; // absent: the deck's counter has not been calibrated
     Provenance provenance;
     bool factory = false;
 

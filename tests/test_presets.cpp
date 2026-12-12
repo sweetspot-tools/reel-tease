@@ -310,3 +310,95 @@ TEST_CASE("a store with no folder offers factory data and saves nothing", "[pres
     CHECK(store.decks().size() == 2);
     CHECK_FALSE(store.save(myDeck(), "2026-12-07").ok);
 }
+
+// ---- tape counter readings in the deck preset -------------------------------------------------------------------------
+
+namespace
+{
+DeckPreset deckWithCounter()
+{
+    auto d = myDeck();
+    d.counter = CounterCalibration{{{600.0, 120.0}, {1800.0, 330.0}, {2700.0, 420.0}}, 90, {Source::Manual, "2026-12-12", "read off the deck"}};
+    return d;
+}
+} // namespace
+
+TEST_CASE("counter readings round-trip with the deck, a deck without them stays uncalibrated", "[presets][counter]")
+{
+    const auto d = deckWithCounter();
+    CHECK(validate(d).empty());
+    const auto r = deckFromVar(juce::JSON::parse(juce::JSON::toString(toVar(d))));
+    REQUIRE(r.status == ReadStatus::Ok);
+    CHECK(r.preset == d);
+    CHECK(r.preset.counter->points.size() == 3);
+    CHECK(r.preset.counter->cassetteMinutes == 90);
+
+    const auto plain = deckFromVar(toVar(myDeck()));
+    REQUIRE(plain.status == ReadStatus::Ok);
+    CHECK_FALSE(plain.preset.counter.has_value());
+
+    // an older file with no "counter" at all, and with fields this build does not know
+    auto old = toVar(myDeck());
+    old.getDynamicObject()->setProperty("somethingNew", 1);
+    CHECK(deckFromVar(old).status == ReadStatus::Ok);
+}
+
+TEST_CASE("invalid counter readings are refused, not corrected", "[presets][counter]")
+{
+    const auto refused = [](auto edit) {
+        auto d = deckWithCounter();
+        edit(*d.counter);
+        CHECK_FALSE(validate(d).empty());
+        CHECK(deckFromVar(toVar(d)).status != ReadStatus::Ok);
+    };
+    refused([](CounterCalibration& c) { c.points.resize(1); });
+    refused([](CounterCalibration& c) { c.points[1].counter = 100.0; });           // goes backwards
+    refused([](CounterCalibration& c) { c.points[1].seconds = c.points[0].seconds; });
+    refused([](CounterCalibration& c) { c.points[0].counter = std::nan(""); });
+    refused([](CounterCalibration& c) { c.cassetteMinutes = 0; });
+    refused([](CounterCalibration& c) { c.cassetteMinutes = 400; });
+    refused([](CounterCalibration& c) { c.provenance.date.clear(); });
+    refused([](CounterCalibration& c) { c.provenance.date = "12/12/2026"; });
+    refused([](CounterCalibration& c) { c.provenance.source = Source::Factory; });
+    refused([](CounterCalibration& c) { c.points.assign(13, {1.0, 1.0}); for (int i = 0; i < 13; ++i) c.points[static_cast<size_t>(i)] = {60.0 * (i + 1), 10.0 * (i + 1)}; });
+
+    // damaged JSON: points that are not an array, a reading that is not a number
+    auto broken = toVar(deckWithCounter());
+    broken["counter"].getDynamicObject()->setProperty("points", juce::var("x"));
+    CHECK(deckFromVar(broken).status != ReadStatus::Ok);
+    auto bad = toVar(deckWithCounter());
+    (*bad["counter"]["points"].getArray())[0].getDynamicObject()->setProperty("counter", juce::var("high"));
+    CHECK(deckFromVar(bad).status != ReadStatus::Ok);
+}
+
+TEST_CASE("factory decks carry no counter readings, and one cannot be given them", "[presets][counter]")
+{
+    for (const auto& f : factoryDecks())
+        CHECK_FALSE(f.counter.has_value());
+    auto f = factoryDecks().front();
+    f.counter = deckWithCounter().counter;
+    CHECK_FALSE(validate(f).empty());
+}
+
+TEST_CASE("counter readings are saved with a user deck, and kept in a project snapshot", "[presets][counter]")
+{
+    TempFolder tmp;
+    PresetStore store(tmp.dir);
+    REQUIRE(store.save(deckWithCounter(), "2026-12-12").ok);
+    const auto loaded = store.deckById("my-deck");
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->counter.has_value());
+    CHECK(loaded->counter->points.size() == 3);
+
+    PresetSelection s;
+    s.deck = deckWithCounter();
+    const auto r = selectionFromVar(juce::JSON::parse(juce::JSON::toString(toVar(s))));
+    REQUIRE(r.ok);
+    CHECK(r.selection.deck->counter == s.deck->counter);
+
+    // editing the deck later does not change what the snapshot says
+    auto edited = *loaded;
+    edited.counter->points[0].counter = 130.0;
+    REQUIRE(store.save(edited, "2026-12-13").ok);
+    CHECK(r.selection.deck->counter->points[0].counter == 120.0);
+}
