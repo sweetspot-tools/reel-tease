@@ -58,6 +58,11 @@ PreflightResult preflightSide(const TapeSide& side, TrackSourceFactory& factory)
     return result;
 }
 
+SidePlayer::SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode m)
+    : line(std::move(timeline)), mode(m), pool(line, std::move(sources), m)
+{
+}
+
 SidePlayer::SidePlayer(const TapeSide& side, std::vector<std::unique_ptr<TrackSource>> sources, double deviceRate, ReaderMode m)
     : line(timelineFor(side, sources, deviceRate)), mode(m), pool(line, std::move(sources), m)
 {

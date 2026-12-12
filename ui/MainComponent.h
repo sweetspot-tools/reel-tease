@@ -6,7 +6,11 @@
 
 #include "ArrangementChooser.h"
 #include "AudioSettingsComponent.h"
+#include "AudioEngine.h"
 #include "JuceAudioDeviceBackend.h"
+#include "JuceTrackSource.h"
+#include "TransportComponent.h"
+#include "TransitionPreview.h"
 #include "M3uExporter.h"
 #include "AudioFileInspector.h"
 #include "ProjectController.h"
@@ -19,7 +23,7 @@
 namespace reeltease::ui
 {
 // The Arrange view: side A and side B next to each other, the unplaced tracks and the arrangement proposals below.
-class MainComponent : public juce::Component, public juce::DragAndDropContainer
+class MainComponent : public juce::Component, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit MainComponent(CassetteProject project = {});
@@ -39,6 +43,15 @@ private:
     void addTracks();
     void exportPlaylists();
     void openAudioSettings();
+    void timerCallback() override;
+    std::shared_ptr<const audio::PlaybackSnapshot> makeSnapshot() const;
+    bool ensureRouting();
+    void play(audio::SideId side);
+    void stopPlayback();
+    void stepTransition(int direction);
+    void startPreview(audio::SideId side, int transition);
+    void reportStart(audio::EngineResult result);
+    void showPlaybackMessage(const juce::String& text);
 
     ReelTeaseLookAndFeel lookAndFeel;
     ProjectController controller;
@@ -57,6 +70,13 @@ private:
     juce::AudioDeviceManager deviceManager;
     audio::JuceAudioDeviceBackend deviceBackend { deviceManager };
     juce::Component::SafePointer<juce::DialogWindow> audioDialog;
+
+    juce::AudioFormatManager formats;
+    audio::JuceTrackSourceFactory trackSources { formats };
+    audio::AudioEngine engine { deviceBackend };
+    audio::TransitionNavigator navigator;
+    TransportComponent transport;
+    bool routingReady = false;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     AudioInspectionJob job;

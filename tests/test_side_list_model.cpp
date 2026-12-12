@@ -263,3 +263,43 @@ TEST_CASE("drop position: the gap index becomes the final index", "[side-list][u
     CHECK(ui::dropIndex(true, 2, 3) == 2); // gap right after itself: same place
     CHECK(ui::dropIndex(false, 1, 3) == 3); // from another list nothing shifts
 }
+
+TEST_CASE("transport reading: status, time left and warnings", "[ui-model][transport]")
+{
+    audio::TransportSnapshot t;
+    CHECK(ui::transportReading(t, 48000.0, 0).status == "STOPPED");
+    CHECK(ui::transportReading(t, 48000.0, 0).remaining == "--:--");
+    CHECK_FALSE(ui::transportReading(t, 48000.0, 0).active);
+    CHECK(ui::transportReading(t, 48000.0, 0).warning.empty());
+
+    t.state = audio::EngineState::Playing;
+    t.side = audio::SideId::B;
+    t.totalSamples = 48000 * 125;
+    t.positionSamples = 48000 * 20;
+    auto r = ui::transportReading(t, 48000.0, 3);
+    CHECK(r.status == "PLAYING SIDE B");
+    CHECK(r.remaining == "-1:45");
+    CHECK(r.active);
+
+    t.mode = audio::TransportMode::Preview;
+    t.previewTransition = 1;
+    CHECK(ui::transportReading(t, 48000.0, 3).status == "PREVIEW 2/3");
+
+    t.underruns = 2;
+    CHECK(ui::transportReading(t, 48000.0, 3).warning == "UNDERRUNS 2 - RECORDING NOT TRUSTED");
+    t.underruns = 0;
+    t.readErrors = 1;
+    CHECK(ui::transportReading(t, 48000.0, 3).warning == "READ ERRORS - RECORDING NOT TRUSTED");
+
+    t.readErrors = 0;
+    t.state = audio::EngineState::Error;
+    r = ui::transportReading(t, 48000.0, 3);
+    CHECK(r.status == "DEVICE LOST");
+    CHECK_FALSE(r.warning.empty());
+    CHECK_FALSE(r.active);
+
+    t.state = audio::EngineState::Finished;
+    t.positionSamples = t.totalSamples + 10;
+    CHECK(ui::transportReading(t, 48000.0, 3).status == "FINISHED");
+    CHECK(ui::transportReading(t, 48000.0, 3).remaining == "-0:00");
+}

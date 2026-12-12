@@ -59,6 +59,7 @@ add_library(reel_tease_audio STATIC
     audio/SideTimeline.cpp
     audio/TrackReaderPool.cpp
     audio/SidePlayer.cpp
+    audio/TransitionPreview.cpp
     audio/FakeAudioDeviceBackend.cpp)
 target_include_directories(reel_tease_audio PUBLIC audio)
 target_compile_definitions(reel_tease_audio PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
@@ -77,6 +78,7 @@ add_library(reel_tease_ui STATIC
     ui/TrackRowComponent.cpp
     ui/SideListComponent.cpp
     ui/ArrangementChooser.cpp
+    ui/TransportComponent.cpp
     ui/AudioSettingsComponent.cpp
     ui/MainComponent.cpp)
 target_include_directories(reel_tease_ui PUBLIC ui)

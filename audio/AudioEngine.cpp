@@ -19,9 +19,11 @@ EngineResult AudioEngine::prepare(std::shared_ptr<const PlaybackSnapshot> next)
         return EngineResult::WrongThread;
     if (!next)
         return EngineResult::NoSnapshot;
-    const auto current = state.load();
+    auto current = state.load();
     if (current == EngineState::Playing || current == EngineState::Stopping)
         return EngineResult::InvalidState;
+    if (current == EngineState::Finished)
+        stop(); // a side that played to its end still has the device open
 
     if (backend.isRunning())
         backend.stop(); // leaving the error state: make sure a half-dead device is closed
@@ -41,7 +43,7 @@ EngineResult AudioEngine::startSide(SideId which)
         return EngineResult::EmptySide;
 
     problems.clear();
-    player.reset();
+    std::unique_ptr<SidePlayer> next;
     if (sourceFactory)
     {
         auto preflight = preflightSide(snapshot->side(which), *sourceFactory);
@@ -51,11 +53,52 @@ EngineResult AudioEngine::startSide(SideId which)
             return EngineResult::PreflightFailed;
         }
         const auto rate = backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0;
-        player = std::make_unique<SidePlayer>(snapshot->side(which), std::move(preflight.sources), rate, ReaderMode::Threaded);
-        player->prime(std::chrono::milliseconds(2000));
+        next = std::make_unique<SidePlayer>(snapshot->side(which), std::move(preflight.sources), rate, ReaderMode::Threaded);
+    }
+    return launch(which, std::move(next), TransportMode::Side, -1);
+}
+
+EngineResult AudioEngine::startPreview(SideId which, int transition, Duration tail, Duration intro)
+{
+    if (!onControlThread())
+        return EngineResult::WrongThread;
+    if (state.load() != EngineState::Ready || !snapshot || !sourceFactory)
+        return EngineResult::InvalidState;
+
+    const auto plan = planTransition(snapshot->side(which), transition, tail, intro);
+    if (!plan)
+        return EngineResult::NoSuchTransition;
+
+    // Only the two files of the transition are opened; the side itself is left alone.
+    TapeSide pair;
+    pair.tracks = {snapshot->side(which).tracks[static_cast<std::size_t>(plan->fromTrack)],
+                   snapshot->side(which).tracks[static_cast<std::size_t>(plan->toTrack)]};
+    problems.clear();
+    auto preflight = preflightSide(pair, *sourceFactory);
+    if (!preflight.ok())
+    {
+        for (auto& p : preflight.problems)
+            p.trackIndex += plan->fromTrack; // report the position in the real side
+        problems = std::move(preflight.problems);
+        return EngineResult::PreflightFailed;
     }
 
+    const auto rate = backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0;
+    auto timeline = buildPreviewTimeline(*plan, preflight.sources[0]->info(), preflight.sources[1]->info(), rate);
+    auto next = std::make_unique<SidePlayer>(std::move(timeline), std::move(preflight.sources), ReaderMode::Threaded);
+    return launch(which, std::move(next), TransportMode::Preview, transition);
+}
+
+EngineResult AudioEngine::launch(SideId which, std::unique_ptr<SidePlayer> next, TransportMode m, int previewTransition)
+{
+    player = std::move(next); // the device is closed here: nothing can be using the old player
+    if (player)
+        player->prime(std::chrono::milliseconds(2000));
+
     side.store(which);
+    mode.store(m);
+    previewIndex.store(previewTransition);
+    total.store(player ? player->timeline().totalSamples() : 0);
     position.store(0);
     underrunBlocks.store(0);
     readErrorCount.store(0);
@@ -101,7 +144,10 @@ TransportSnapshot AudioEngine::transport() const noexcept
     TransportSnapshot t;
     t.state = state.load();
     t.side = side.load();
+    t.mode = mode.load();
+    t.previewTransition = previewIndex.load();
     t.positionSamples = position.load();
+    t.totalSamples = total.load();
     t.underruns = underrunBlocks.load();
     t.readErrors = readErrorCount.load();
     t.trusted = t.underruns == 0 && t.readErrors == 0;

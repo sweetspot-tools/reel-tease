@@ -10,6 +10,7 @@
 #include "PlaybackSnapshot.h"
 #include "SidePlayer.h"
 #include "TrackSource.h"
+#include "TransitionPreview.h"
 
 namespace reeltease::audio
 {
@@ -31,7 +32,14 @@ enum class EngineResult
     NoSnapshot,
     EmptySide,
     BackendFailed,
-    PreflightFailed // a file of the side cannot be played; see preflightProblems()
+    PreflightFailed, // a file of the side cannot be played; see preflightProblems()
+    NoSuchTransition
+};
+
+enum class TransportMode : std::uint8_t
+{
+    Side,   // a whole side
+    Preview // the excerpt around one transition
 };
 
 // Values the UI may read from any thread. Fields are individually atomic, not one atomic record.
@@ -39,7 +47,10 @@ struct TransportSnapshot
 {
     EngineState state = EngineState::Idle;
     SideId side = SideId::A;
+    TransportMode mode = TransportMode::Side;
+    int previewTransition = -1;      // while previewing
     std::int64_t positionSamples = 0;
+    std::int64_t totalSamples = 0;   // of what is playing; 0 when unknown
     std::int64_t underruns = 0;  // blocks in which audio was missing
     std::int64_t readErrors = 0; // damaged or short reads
     bool trusted = true;         // false once anything was missing: the recording cannot be trusted
@@ -56,6 +67,8 @@ public:
 
     EngineResult prepare(std::shared_ptr<const PlaybackSnapshot> snapshot);
     EngineResult startSide(SideId side);
+    // Plays the end of track `transition`, its real pause and the start of the next one, apart from the side itself.
+    EngineResult startPreview(SideId side, int transition, Duration tail, Duration intro);
     EngineResult stop();
 
     // Without a factory the engine plays silence and only keeps the clock (used by device and state tests).
@@ -76,6 +89,7 @@ private:
         AudioEngine& engine;
     };
 
+    EngineResult launch(SideId which, std::unique_ptr<SidePlayer> next, TransportMode m, int previewIndex);
     bool onControlThread() const noexcept { return std::this_thread::get_id() == controlThread; }
 
     AudioDeviceBackend& backend;
@@ -88,6 +102,9 @@ private:
     std::atomic<EngineState> state{EngineState::Idle};
     std::atomic<SideId> side{SideId::A};
     std::atomic<std::int64_t> position{0};
+    std::atomic<TransportMode> mode{TransportMode::Side};
+    std::atomic<int> previewIndex{-1};
+    std::atomic<std::int64_t> total{0};
     std::atomic<std::int64_t> underrunBlocks{0};
     std::atomic<std::int64_t> readErrorCount{0};
 };

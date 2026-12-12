@@ -36,6 +36,8 @@ PreflightResult preflightSide(const TapeSide& side, TrackSourceFactory& factory)
 class SidePlayer
 {
 public:
+    // For a prepared timeline (transition previews): `sources` are in the order of its Track segments.
+    SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode mode);
     SidePlayer(const TapeSide& side, std::vector<std::unique_ptr<TrackSource>> sources, double deviceRate, ReaderMode mode);
 
     void fill() { pool.fill(); } // Manual mode: top up the read-ahead

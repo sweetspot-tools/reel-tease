@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 
+#include "AudioEngine.h"
 #include "Duration.h"
 
 namespace reeltease::ui
@@ -84,5 +85,53 @@ inline CapacityReading capacityReading(Duration used, Duration capacity, int seg
 inline std::size_t dropIndex(bool sameList, std::size_t sourceIndex, std::size_t insertion)
 {
     return (sameList && sourceIndex < insertion) ? insertion - 1 : insertion;
+}
+
+// What the transport strip says about the engine: a status line, the time left, and a warning that must never be
+// hidden (underruns and read errors make the recording untrustworthy).
+struct TransportReading
+{
+    std::string status;
+    std::string remaining; // "-1:23", or "--:--" when the length of what plays is unknown
+    std::string warning;   // empty when nothing is wrong
+    bool active = false;   // audio is being played right now
+};
+
+inline TransportReading transportReading(const audio::TransportSnapshot& t, double sampleRate, int transitionCount)
+{
+    using audio::EngineState;
+    TransportReading r;
+    r.active = t.state == EngineState::Playing;
+
+    const char side = t.side == audio::SideId::A ? 'A' : 'B';
+    switch (t.state)
+    {
+    case EngineState::Idle:
+    case EngineState::Ready: r.status = "STOPPED"; break;
+    case EngineState::Playing:
+    case EngineState::Stopping:
+        r.status = t.mode == audio::TransportMode::Preview
+                       ? "PREVIEW " + std::to_string(t.previewTransition + 1) + "/" + std::to_string(transitionCount)
+                       : std::string("PLAYING SIDE ") + side;
+        break;
+    case EngineState::Finished: r.status = "FINISHED"; break;
+    case EngineState::Error: r.status = "DEVICE LOST"; break;
+    }
+
+    if (t.totalSamples > 0 && sampleRate > 0.0)
+    {
+        const auto left = std::max<std::int64_t>(0, t.totalSamples - t.positionSamples);
+        r.remaining = "-" + formatClock(Duration::fromSeconds(static_cast<double>(left) / sampleRate));
+    }
+    else
+        r.remaining = "--:--";
+
+    if (t.underruns > 0)
+        r.warning = "UNDERRUNS " + std::to_string(t.underruns) + " - RECORDING NOT TRUSTED";
+    else if (t.readErrors > 0)
+        r.warning = "READ ERRORS - RECORDING NOT TRUSTED";
+    else if (t.state == EngineState::Error)
+        r.warning = "PLAYBACK STOPPED - POSITION KEPT";
+    return r;
 }
 } // namespace reeltease::ui

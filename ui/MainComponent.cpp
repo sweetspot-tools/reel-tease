@@ -4,6 +4,7 @@
 
 #include "AnalysisCache.h"
 #include "RoutingSettings.h"
+#include "UiModel.h"
 
 namespace reeltease::ui
 {
@@ -41,13 +42,23 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &exportButton, &audioButton, &undoButton, &redoButton })
+                                                             &exportButton, &audioButton, &undoButton, &redoButton, &transport })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
     addButton.onClick = [this] { addTracks(); };
     exportButton.onClick = [this] { exportPlaylists(); };
     audioButton.onClick = [this] { openAudioSettings(); };
+
+    formats.registerBasicFormats();
+    engine.setSourceFactory(std::shared_ptr<audio::TrackSourceFactory>(&trackSources, [](audio::TrackSourceFactory*) {}));
+    transport.onPlay = [this](audio::SideId side) { play(side); };
+    transport.onStop = [this] { stopPlayback(); };
+    transport.onPreviousTransition = [this] { stepTransition(-1); };
+    transport.onNextTransition = [this] { stepTransition(+1); };
+    transport.onPreviewTransition = [this] { stepTransition(0); };
+    transport.onPreviewSideChanged = [this](audio::SideId) { navigator = audio::TransitionNavigator(); projectChanged(); };
+    startTimerHz(10);
     undoButton.onClick = [this] { controller.undo(); };
     redoButton.onClick = [this] { controller.redo(); };
     state.selectionChanged = [this] {
@@ -57,6 +68,7 @@ MainComponent::MainComponent(CassetteProject project)
     };
     controller.addListener([this] { projectChanged(); });
     projectChanged();
+    timerCallback(); // initial transport state before the first tick
     setSize(1000, 628);
 }
 
@@ -83,7 +95,8 @@ void MainComponent::openAudioSettings()
         saved = audio::routingFromJson(file.loadFileAsString().toStdString());
 
     auto content = std::make_unique<AudioSettingsComponent>(deviceBackend, saved);
-    content->onRoutingChanged = [](const audio::StoredRouting& routing, bool valid) {
+    content->onRoutingChanged = [this](const audio::StoredRouting& routing, bool valid) {
+        routingReady = valid; // the dialog has already handed a valid routing to the backend
         if (!valid)
             return; // a routing that cannot be armed never replaces the stored one
         const auto file = routingFile();
@@ -102,8 +115,146 @@ void MainComponent::openAudioSettings()
     audioDialog = options.launchAsync();
 }
 
+std::shared_ptr<const audio::PlaybackSnapshot> MainComponent::makeSnapshot() const
+{
+    auto snapshot = std::make_shared<audio::PlaybackSnapshot>();
+    snapshot->sideA = controller.project().sideA;
+    snapshot->sideB = controller.project().sideB;
+    return snapshot;
+}
+
+void MainComponent::showPlaybackMessage(const juce::String& text)
+{
+    juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Playback", text);
+}
+
+bool MainComponent::ensureRouting()
+{
+    if (routingReady)
+        return true;
+
+    const auto needSettings = [this](const juce::String& why) {
+        showPlaybackMessage(why);
+        openAudioSettings();
+        return false;
+    };
+
+    const auto file = routingFile();
+    std::optional<audio::StoredRouting> stored;
+    if (file.existsAsFile())
+        stored = audio::routingFromJson(file.loadFileAsString().toStdString());
+    if (!stored)
+        return needSettings("Choose the audio output first.");
+
+    for (const auto& device : deviceBackend.enumerateDevices())
+    {
+        if (device.backend != stored->output.backend || device.name != stored->output.deviceName)
+            continue;
+        const auto pair = audio::resolveMapping(device, stored->output);
+        if (!pair)
+            break;
+
+        audio::RoutingRequest request;
+        request.output = *pair;
+        request.sampleRate = stored->sampleRate;
+        if (stored->returnInput)
+        {
+            const auto& names = device.inputChannelNames;
+            const auto l = std::find(names.begin(), names.end(), stored->returnInput->left);
+            const auto r = std::find(names.begin(), names.end(), stored->returnInput->right);
+            if (l != names.end() && r != names.end())
+                request.returnInput = audio::ChannelPair{static_cast<int>(l - names.begin()), static_cast<int>(r - names.begin())};
+        }
+        if (deviceBackend.select(device, request).ok())
+        {
+            routingReady = true;
+            return true;
+        }
+        break;
+    }
+    return needSettings("The saved audio output is not available. Check the routing.");
+}
+
+void MainComponent::reportStart(audio::EngineResult result)
+{
+    using audio::EngineResult;
+    switch (result)
+    {
+    case EngineResult::Ok: return;
+    case EngineResult::EmptySide: showPlaybackMessage("This side has no tracks."); return;
+    case EngineResult::NoSuchTransition: showPlaybackMessage("There is no transition to preview here."); return;
+    case EngineResult::PreflightFailed:
+    {
+        juce::String text = "Playback did not start: a file cannot be played.";
+        for (const auto& p : engine.preflightProblems())
+            text << "\n- track " << (p.trackIndex + 1) << ": " << juce::String::fromUTF8(p.message.c_str()) << " ("
+                 << juce::String::fromUTF8(p.path.c_str()) << ")";
+        showPlaybackMessage(text);
+        return;
+    }
+    case EngineResult::BackendFailed:
+        routingReady = false;
+        showPlaybackMessage("The audio device could not be opened. " + juce::String::fromUTF8(deviceBackend.lastError().c_str()));
+        return;
+    case EngineResult::WrongThread:
+    case EngineResult::InvalidState:
+    case EngineResult::NoSnapshot: showPlaybackMessage("Playback could not start."); return;
+    }
+}
+
+void MainComponent::play(audio::SideId side)
+{
+    if (!ensureRouting())
+        return;
+    engine.stop();
+    engine.prepare(makeSnapshot());
+    reportStart(engine.startSide(side));
+    timerCallback();
+}
+
+void MainComponent::stopPlayback()
+{
+    engine.stop();
+    timerCallback();
+}
+
+void MainComponent::startPreview(audio::SideId side, int transition)
+{
+    if (!ensureRouting())
+        return;
+    engine.stop();
+    const auto snapshot = makeSnapshot();
+    engine.prepare(snapshot);
+    const auto& tracks = snapshot->side(side).tracks;
+    if (transition < 0 || static_cast<std::size_t>(transition) + 1 >= tracks.size())
+        return reportStart(audio::EngineResult::NoSuchTransition);
+    reportStart(engine.startPreview(side, transition, tracks[static_cast<std::size_t>(transition)].transition.previewTail,
+                                    tracks[static_cast<std::size_t>(transition) + 1].transition.previewIntro));
+    timerCallback();
+}
+
+void MainComponent::stepTransition(int direction)
+{
+    const auto index = direction > 0 ? navigator.next() : direction < 0 ? navigator.previous()
+                                                                          : (navigator.current() ? navigator.current() : navigator.next());
+    if (index)
+        startPreview(transport.previewSide(), *index);
+}
+
+void MainComponent::timerCallback()
+{
+    if (engine.transport().state == audio::EngineState::Finished)
+        engine.stop(); // played to its end: release the device
+    const auto& project = controller.project();
+    const auto& side = transport.previewSide() == audio::SideId::A ? project.sideA : project.sideB;
+    const auto count = audio::transitionCount(side);
+    transport.setReading(transportReading(engine.transport(), deviceBackend.sampleRate(), count), count, navigator.current());
+}
+
 MainComponent::~MainComponent()
 {
+    stopTimer();
+    engine.stop();
     job.cancel();
     if (auto* dialog = audioDialog.getComponent())
         delete dialog; // its content refers to our device backend
@@ -117,6 +268,10 @@ void MainComponent::projectChanged()
     sideB.refresh();
     unplaced.refresh();
     chooser.projectChanged();
+    {
+        const auto& side = transport.previewSide() == audio::SideId::A ? controller.project().sideA : controller.project().sideB;
+        navigator.setCount(audio::transitionCount(side));
+    }
     undoButton.setEnabled(controller.canUndo());
     redoButton.setEnabled(controller.canRedo());
 }
@@ -150,6 +305,8 @@ void MainComponent::resized()
     const bool narrow = area.getWidth() < 760;
     auto bottom = area.removeFromBottom(narrow ? 120 : 130);
     area.removeFromBottom(8);
+    transport.setBounds(area.removeFromBottom(66));
+    area.removeFromBottom(2);
     chooser.setBounds(bottom.removeFromRight(narrow ? bottom.getWidth() / 2 : bottom.getWidth() / 2));
     bottom.removeFromRight(8);
     unplaced.setBounds(bottom);
@@ -164,7 +321,7 @@ void MainComponent::resized()
     juce::Rectangle<int> headerArea = getLocalBounds().removeFromTop(44);
     tape.setBounds(getLocalBounds());
     std::vector<juce::Rectangle<int>> clear;
-    for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser })
+    for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &transport })
         clear.push_back(c->getBounds());
     clear.push_back(headerArea);
     background.setKeepClear(clear);

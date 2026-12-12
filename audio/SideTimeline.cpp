@@ -21,7 +21,7 @@ SideTimeline SideTimeline::build(double deviceRate, Duration preRoll, Duration p
     SideTimeline t;
     t.rate = deviceRate;
 
-    const auto add = [&](SegmentKind kind, int trackIndex, std::int64_t length) {
+    const auto add = [&](SegmentKind kind, int trackIndex, std::int64_t length, std::int64_t sourceStart = 0) {
         if (length <= 0)
             return;
         Segment s;
@@ -29,6 +29,7 @@ SideTimeline SideTimeline::build(double deviceRate, Duration preRoll, Duration p
         s.trackIndex = trackIndex;
         s.start = t.total;
         s.length = length;
+        s.sourceStart = sourceStart;
         if (kind == SegmentKind::Track)
         {
             s.streamStart = t.stream;
@@ -41,7 +42,8 @@ SideTimeline SideTimeline::build(double deviceRate, Duration preRoll, Duration p
     add(SegmentKind::PreRoll, -1, samplesFor(preRoll, deviceRate));
     for (std::size_t i = 0; i < tracks.size(); ++i)
     {
-        add(SegmentKind::Track, static_cast<int>(i), deviceFrames(tracks[i].frames, tracks[i].sampleRate, deviceRate));
+        add(SegmentKind::Track, static_cast<int>(i), deviceFrames(tracks[i].frames, tracks[i].sampleRate, deviceRate),
+            tracks[i].firstFrame);
         if (i + 1 < tracks.size()) // the pause after the last track is kept in the project but never played
             add(SegmentKind::Pause, static_cast<int>(i), samplesFor(tracks[i].pauseAfter, deviceRate));
     }
