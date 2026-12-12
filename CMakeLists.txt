@@ -108,6 +108,16 @@ target_include_directories(reel_tease_preparation PUBLIC preparation)
 target_link_libraries(reel_tease_preparation PUBLIC reel_tease_core reel_tease_analysis juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# Measurements and recommendations: a calibration run's result, stored, and turned into a level recommendation that
+# feeds the preparation engine.
+add_library(reel_tease_measurements STATIC
+    calibration/MeasurementRecord.cpp
+    calibration/RecommendationEngine.cpp
+    calibration/MeasurementStore.cpp)
+target_include_directories(reel_tease_measurements PUBLIC calibration)
+target_link_libraries(reel_tease_measurements PUBLIC reel_tease_calibration reel_tease_presets reel_tease_preparation juce::juce_core
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 # Measurement: sample peak, RMS and BS.1770 loudness. Pure DSP, std only.
 add_library(reel_tease_analysis STATIC
     analysis/LevelMeter.cpp
