@@ -68,7 +68,9 @@ target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_
 add_library(reel_tease_preparation STATIC
     preparation/PreparationEvidence.cpp
     preparation/PreparationProposal.cpp
-    preparation/PreparationJson.cpp)
+    preparation/PreparationJson.cpp
+    preparation/SequenceContext.cpp
+    preparation/PreparationEngine.cpp)
 target_include_directories(reel_tease_preparation PUBLIC preparation)
 target_link_libraries(reel_tease_preparation PUBLIC reel_tease_core reel_tease_analysis juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
