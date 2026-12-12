@@ -64,6 +64,18 @@ target_link_libraries(reel_tease_export PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 
+# Presets: audio interface, deck and cassette profiles with provenance.
+add_library(reel_tease_presets STATIC
+    presets/PresetCommon.cpp
+    presets/AudioInterfacePreset.cpp
+    presets/DeckPreset.cpp
+    presets/CassettePreset.cpp
+    presets/PresetStore.cpp)
+target_include_directories(reel_tease_presets PUBLIC presets)
+target_compile_definitions(reel_tease_presets PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(reel_tease_presets PUBLIC juce::juce_core
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 # Tape preparation: evidence, proposals and their JSON.
 add_library(reel_tease_preparation STATIC
     preparation/PreparationEvidence.cpp
