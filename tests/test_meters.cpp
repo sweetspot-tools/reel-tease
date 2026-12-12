@@ -15,11 +15,14 @@ using namespace reeltease;
 using namespace reeltease::analysis;
 using Catch::Approx;
 
-namespace
+// Shared with other test files (declared extern there): counting is off unless a test switches it on.
+namespace reeltease_test
 {
 std::atomic<bool> countAllocations{false};
 std::atomic<long> allocations{0};
-} // namespace
+} // namespace reeltease_test
+using reeltease_test::allocations;
+using reeltease_test::countAllocations;
 
 // Counts heap allocations only while a test asks for it: the meters must not allocate once they are running.
 void* operator new(std::size_t size)
