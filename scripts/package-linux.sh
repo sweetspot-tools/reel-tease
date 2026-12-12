@@ -9,7 +9,7 @@ build="${1:?usage: $0 <build-dir> [output-dir]}"
 out="${2:-.}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
-binary="$(find "$build" -type f -name ReelTease -perm -u+x | head -n 1)"
+binary="$(find "$build" -type f -name "Reel Tease" -perm -u+x | head -n 1)"
 [ -n "$binary" ] || { echo "no ReelTease binary under $build: build it first" >&2; exit 1; }
 
 version="$(sed -n 's/^project(ReelTease VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")"
@@ -20,7 +20,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name"
 
-cp "$binary" "$stage/$name/ReelTease"
+cp "$binary" "$stage/$name/Reel Tease"
 cp "$root/LICENSE" "$root/THIRD_PARTY.md" "$root/README.md" "$stage/$name/"
 cp -r "$root/LICENSES" "$stage/$name/LICENSES"
 mkdir -p "$stage/$name/docs"
