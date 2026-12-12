@@ -19,7 +19,8 @@ add_executable(reel_tease_tests
     test_preparation_engine.cpp
     test_preparation_dsp.cpp
     test_loudness_matched_audition.cpp
-    test_prepare_controller.cpp)
+    test_prepare_controller.cpp
+    test_prepare_validation.cpp)
 target_link_libraries(reel_tease_tests PRIVATE reel_tease_core reel_tease_files reel_tease_persistence reel_tease_ui reel_tease_export reel_tease_audio reel_tease_audio_juce reel_tease_analysis reel_tease_preparation Catch2::Catch2WithMain)
 target_compile_definitions(reel_tease_tests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 REEL_TEASE_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 

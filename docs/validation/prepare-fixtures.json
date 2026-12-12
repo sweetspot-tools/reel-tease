@@ -1,0 +1,14 @@
+{
+  "note": "Anonymised manifest: describes the material to use, not the material itself. Fill 'file' locally; do not commit audio.",
+  "classes": [
+    { "id": "mastered", "description": "Commercially mastered, consistent loudness (about -9 to -14 LUFS), peaks close to 0 dBFS", "tracks": 4, "file": null },
+    { "id": "dynamic-mix", "description": "Nearly finished stereo mix, wide dynamics, no mastering limiter, peaks well under 0 dBFS", "tracks": 3, "file": null },
+    { "id": "dense-mix", "description": "Dense, loud mix with little crest factor, sustained low-frequency content", "tracks": 3, "file": null },
+    { "id": "quiet-by-design", "description": "A programme with intentionally quiet and loud pieces in sequence (interlude, finale)", "tracks": 5, "file": null }
+  ],
+  "paths": [
+    { "id": "path-1", "deck": null, "cassette": null, "calibration": null },
+    { "id": "path-2", "deck": null, "cassette": null, "calibration": null }
+  ],
+  "strengths": ["Gentle", "Normal", "Strong"]
+}
