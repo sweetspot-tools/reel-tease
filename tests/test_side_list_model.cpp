@@ -325,3 +325,102 @@ TEST_CASE("level LEDs: nothing below the floor, all of them at full scale", "[ui
     CHECK(ui::litSegmentsFor(0.0, 40) == 40);
     CHECK(ui::litSegmentsFor(3.0, 40) == 40);
 }
+
+#include "LevelsModel.h"
+
+TEST_CASE("gain text always shows its sign", "[ui-model][levels]")
+{
+    CHECK(ui::formatGain(3.5) == "+3.5");
+    CHECK(ui::formatGain(-2.0) == "-2.0");
+    CHECK(ui::formatGain(0.0) == "0.0");
+    CHECK(ui::formatGain(-0.04) == "0.0"); // never "-0.0"
+    CHECK(ui::formatGain(12.34) == "+12.3");
+}
+
+TEST_CASE("gain typed by the user: signs, comma, unit, range", "[ui-model][levels]")
+{
+    CHECK(ui::parseGain("3") == 3.0);
+    CHECK(ui::parseGain("+3.5") == 3.5);
+    CHECK(ui::parseGain("-2") == -2.0);
+    CHECK(ui::parseGain("3,5") == 3.5);
+    CHECK(ui::parseGain(" 3.5 dB ") == 3.5);
+    CHECK(ui::parseGain("-1.5db") == -1.5);
+    CHECK(ui::parseGain("0") == 0.0);
+    CHECK_FALSE(ui::parseGain("").has_value());
+    CHECK_FALSE(ui::parseGain("+").has_value());
+    CHECK_FALSE(ui::parseGain("abc").has_value());
+    CHECK_FALSE(ui::parseGain("1.2.3").has_value());
+    CHECK_FALSE(ui::parseGain("25").has_value());   // above +24
+    CHECK_FALSE(ui::parseGain("-24.5").has_value()); // below -24
+    CHECK(ui::parseGain("24") == 24.0);
+    CHECK(ui::parseGain("-24") == -24.0);
+}
+
+TEST_CASE("levels rows: labels, readings, gain, link and proposal", "[ui-model][levels]")
+{
+    CassetteProject p;
+    const auto add = [&](std::vector<Track>& list, const char* title, double gain, bool linked) {
+        Track t;
+        t.id = p.allocateTrackId();
+        t.title = title;
+        t.gainDb = gain;
+        t.trimLinked = linked;
+        list.push_back(t);
+    };
+    add(p.sideA.tracks, "one", 2.0, true);
+    add(p.sideA.tracks, "two", 0.0, false);
+    add(p.sideB.tracks, "three", 0.0, true);
+    add(p.unplaced, "four", 0.0, true);
+
+    std::map<std::uint64_t, TrackMeasurement> measured;
+    TrackMeasurement m;
+    m.id = TrackId{1};
+    m.samplePeakDb = -3.04;
+    m.rmsDb = -18.0;
+    m.lufs = -14.0;
+    measured[1] = m;
+    TrackMeasurement bad;
+    bad.id = TrackId{2};
+    bad.valid = false;
+    measured[2] = bad;
+
+    TrimProposal proposal;
+    TrackProposal tp;
+    tp.id = TrackId{1};
+    tp.gainDb = -2.0;
+    tp.limited = true;
+    tp.note = "limited";
+    proposal.tracks.push_back(tp);
+
+    const auto rows = ui::levelRows(p, measured, proposal);
+    REQUIRE(rows.size() == 4);
+    CHECK(rows[0].label == "A1");
+    CHECK(rows[1].label == "A2");
+    CHECK(rows[2].label == "B1");
+    CHECK(rows[3].label == "U1");
+    CHECK(rows[0].peak == "-3.0");
+    CHECK(rows[0].lufs == "-14.0");
+    CHECK(rows[0].gain == "+2.0");
+    CHECK(rows[0].proposed == "-2.0");
+    CHECK(rows[0].note == "limited");
+    CHECK(rows[0].measured);
+    CHECK_FALSE(rows[1].linked);
+    CHECK(rows[1].peak == "--");
+    CHECK(rows[1].note == "could not be read to its end");
+    CHECK_FALSE(rows[2].measured);
+    CHECK(rows[2].proposed.empty());
+
+    const auto in = ui::trimInputs(p, measured);
+    CHECK(in.size() == 2); // only tracks that have a measurement entry
+    const auto changes = ui::changesFrom(proposal, p);
+    REQUIRE(changes.size() == 1); // no linked group in this proposal: only the listed track
+    CHECK(changes[0].gainDb == -2.0);
+
+    proposal.hasLinkedGroup = true;
+    proposal.linkedGainDb = -2.0;
+    const auto withGroup = ui::changesFrom(proposal, p);
+    REQUIRE(withGroup.size() == 3); // plus the unmeasured linked tracks 3 and 4; track 2 is detached and left alone
+    CHECK(withGroup[1].id.value == 3);
+    CHECK(withGroup[1].gainDb == -2.0);
+    CHECK(withGroup[2].id.value == 4);
+}

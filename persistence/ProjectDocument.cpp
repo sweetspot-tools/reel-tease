@@ -1,4 +1,5 @@
 #include "ProjectDocument.h"
+#include "TrimModel.h"
 
 #include <cmath>
 #include <filesystem>
@@ -69,6 +70,8 @@ juce::var trackToVar(const Track& t, const juce::File& projectFolder)
     o->setProperty("pauseMicros", micros(t.transition.pause));
     o->setProperty("previewTailMicros", micros(t.transition.previewTail));
     o->setProperty("previewIntroMicros", micros(t.transition.previewIntro));
+    o->setProperty("gainDb", t.gainDb);
+    o->setProperty("trimLinked", t.trimLinked);
     o->setProperty("fileSizeBytes", juce::var(static_cast<juce::int64>(t.fileSizeBytes)));
     o->setProperty("fileModifiedMillis", juce::var(static_cast<juce::int64>(t.fileModifiedMillis)));
     return juce::var(o);
@@ -172,6 +175,23 @@ Track readTrack(const juce::var& v, const juce::File& projectFolder, bool& missi
     t.transition.pause = duration(v, "pauseMicros", where);
     t.transition.previewTail = duration(v, "previewTailMicros", where);
     t.transition.previewIntro = duration(v, "previewIntroMicros", where);
+    if (has(v, "gainDb"))
+    {
+        const auto& g = v["gainDb"];
+        if (!(g.isInt() || g.isInt64() || g.isDouble()))
+            refuse("\"gainDb\" in " + where + " is not a number");
+        const double gain = g;
+        if (!std::isfinite(gain) || gain < kMinGainDb || gain > kMaxGainDb)
+            refuse("\"gainDb\" in " + where + " is outside " + std::to_string(static_cast<int>(kMinGainDb)) + " to +" +
+                   std::to_string(static_cast<int>(kMaxGainDb)) + " dB");
+        t.gainDb = gain;
+    }
+    if (has(v, "trimLinked"))
+    {
+        if (!v["trimLinked"].isBool())
+            refuse("\"trimLinked\" in " + where + " is not true or false");
+        t.trimLinked = static_cast<bool>(v["trimLinked"]);
+    }
     t.fileSizeBytes = optionalInteger(v, "fileSizeBytes", where);
     t.fileModifiedMillis = optionalInteger(v, "fileModifiedMillis", where);
 

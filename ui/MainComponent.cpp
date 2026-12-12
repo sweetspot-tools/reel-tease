@@ -42,13 +42,18 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &exportButton, &audioButton, &undoButton, &redoButton, &transport })
+                                                             &exportButton, &audioButton, &levelsButton, &undoButton, &redoButton, &transport })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
     addButton.onClick = [this] { addTracks(); };
     exportButton.onClick = [this] { exportPlaylists(); };
     audioButton.onClick = [this] { openAudioSettings(); };
+    levelsButton.onClick = [this] { openLevels(); };
+    engine.setPeakProvider([this](const Track& t) -> std::optional<double> {
+        const auto m = measurements.find(t.id.value);
+        return m != measurements.end() && m->second.valid ? std::optional<double>(m->second.samplePeakDb) : std::nullopt;
+    });
 
     formats.registerBasicFormats();
     engine.setSourceFactory(std::shared_ptr<audio::TrackSourceFactory>(&trackSources, [](audio::TrackSourceFactory*) {}));
@@ -114,6 +119,27 @@ void MainComponent::openAudioSettings()
     options.useNativeTitleBar = false;
     options.resizable = false;
     audioDialog = options.launchAsync();
+}
+
+void MainComponent::openLevels()
+{
+    if (levelsDialog != nullptr)
+    {
+        levelsDialog->toFront(true);
+        return;
+    }
+    auto content = std::make_unique<LevelsComponent>(controller, measurements, trackSources);
+    levelsView = content.get();
+
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = "Levels";
+    options.dialogBackgroundColour = fairy_juce::colours::panel;
+    options.content.setOwned(content.release());
+    options.componentToCentreAround = this;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    levelsDialog = options.launchAsync();
 }
 
 std::shared_ptr<const audio::PlaybackSnapshot> MainComponent::makeSnapshot() const
@@ -184,9 +210,11 @@ void MainComponent::reportStart(audio::EngineResult result)
     case EngineResult::Ok: return;
     case EngineResult::EmptySide: showPlaybackMessage("This side has no tracks."); return;
     case EngineResult::NoSuchTransition: showPlaybackMessage("There is no transition to preview here."); return;
+    case EngineResult::WouldClip:
     case EngineResult::PreflightFailed:
     {
-        juce::String text = "Playback did not start: a file cannot be played.";
+        juce::String text = result == EngineResult::WouldClip ? "Playback is blocked: a gain would clip."
+                                                              : "Playback did not start: a file cannot be played.";
         for (const auto& p : engine.preflightProblems())
             text << "\n- track " << (p.trackIndex + 1) << ": " << juce::String::fromUTF8(p.message.c_str()) << " ("
                  << juce::String::fromUTF8(p.path.c_str()) << ")";
@@ -260,6 +288,8 @@ MainComponent::~MainComponent()
     job.cancel();
     if (auto* dialog = audioDialog.getComponent())
         delete dialog; // its content refers to our device backend
+    if (auto* dialog = levelsDialog.getComponent())
+        delete dialog; // its content refers to the controller and the measurements
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
@@ -270,6 +300,15 @@ void MainComponent::projectChanged()
     sideB.refresh();
     unplaced.refresh();
     chooser.projectChanged();
+    if (levelsView != nullptr)
+        levelsView->refresh();
+    {
+        // A gain changed while its side plays is heard at once, smoothed.
+        const auto t = engine.transport();
+        if (t.state == audio::EngineState::Playing && t.mode == audio::TransportMode::Side)
+            for (const auto& track : (t.side == audio::SideId::A ? controller.project().sideA : controller.project().sideB).tracks)
+                engine.setLiveGain(track.id, track.gainDb);
+    }
     {
         const auto& side = transport.previewSide() == audio::SideId::A ? controller.project().sideA : controller.project().sideB;
         navigator.setCount(audio::transitionCount(side));
@@ -292,16 +331,18 @@ void MainComponent::resized()
 {
     auto area = getLocalBounds().reduced(14, 0);
     auto header = area.removeFromTop(44);
-    header.removeFromRight(110);
-    exportButton.setBounds(header.removeFromRight(100).withSizeKeepingCentre(100, 24));
+    header.removeFromRight(92);
+    exportButton.setBounds(header.removeFromRight(94).withSizeKeepingCentre(94, 24));
     header.removeFromRight(6);
     redoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
     header.removeFromRight(6);
     undoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
     header.removeFromRight(6);
-    addButton.setBounds(header.removeFromRight(100).withSizeKeepingCentre(100, 24));
+    addButton.setBounds(header.removeFromRight(94).withSizeKeepingCentre(94, 24));
     header.removeFromRight(6);
-    audioButton.setBounds(header.removeFromRight(64).withSizeKeepingCentre(64, 24));
+    audioButton.setBounds(header.removeFromRight(54).withSizeKeepingCentre(54, 24));
+    header.removeFromRight(6);
+    levelsButton.setBounds(header.removeFromRight(58).withSizeKeepingCentre(58, 24));
 
     area.removeFromBottom(10);
     const bool narrow = area.getWidth() < 760;

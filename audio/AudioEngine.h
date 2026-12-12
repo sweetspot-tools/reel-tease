@@ -2,6 +2,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -34,7 +36,8 @@ enum class EngineResult
     EmptySide,
     BackendFailed,
     PreflightFailed, // a file of the side cannot be played; see preflightProblems()
-    NoSuchTransition
+    NoSuchTransition,
+    WouldClip // a gain would push a sample past digital full scale; see preflightProblems()
 };
 
 enum class TransportMode : std::uint8_t
@@ -52,6 +55,7 @@ struct TransportSnapshot
     int previewTransition = -1;      // while previewing
     std::int64_t positionSamples = 0;
     std::int64_t totalSamples = 0;   // of what is playing; 0 when unknown
+    std::int64_t clippedSamples = 0; // frames that went past full scale after the gain
     std::int64_t underruns = 0;  // blocks in which audio was missing
     std::int64_t readErrors = 0; // damaged or short reads
     bool trusted = true;         // false once anything was missing: the recording cannot be trusted
@@ -74,6 +78,11 @@ public:
 
     // Without a factory the engine plays silence and only keeps the clock (used by device and state tests).
     void setSourceFactory(std::shared_ptr<TrackSourceFactory> factory) { sourceFactory = std::move(factory); }
+    // Peak of the untouched file in dBFS, if it was measured. Used to refuse a gain that would clip before anything plays.
+    using PeakProvider = std::function<std::optional<double>(const Track&)>;
+    void setPeakProvider(PeakProvider provider) { peakProvider = std::move(provider); }
+    // Changes one track's gain while its side plays (smoothed). The track is found by id in the side being played.
+    void setLiveGain(TrackId id, double gainDb);
     const std::vector<PreflightProblem>& preflightProblems() const noexcept { return problems; }
 
     TransportSnapshot transport() const noexcept;
@@ -101,7 +110,11 @@ private:
     const std::thread::id controlThread;
     std::shared_ptr<const PlaybackSnapshot> snapshot;
     std::shared_ptr<TrackSourceFactory> sourceFactory;
+    PeakProvider peakProvider;
+    SideId playingSide = SideId::A;
     std::vector<PreflightProblem> problems;
+    bool predictClipping(const TapeSide& side, int firstIndexInSide);
+    std::atomic<std::int64_t> clippedCount{0};
     std::unique_ptr<SidePlayer> player; // created before the device starts, destroyed after it has stopped
     std::atomic<EngineState> state{EngineState::Idle};
     std::atomic<SideId> side{SideId::A};

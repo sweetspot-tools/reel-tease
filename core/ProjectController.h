@@ -7,6 +7,7 @@
 
 #include "Arrangement.h"
 #include "CassetteProject.h"
+#include "TrimModel.h"
 
 namespace reeltease
 {
@@ -42,6 +43,11 @@ public:
     bool moveToOtherSide(TrackId id); // same position on the other side, clamped; unplaced tracks have no other side
 
     bool setPause(TrackId id, Duration pause); // "pause after this track"
+    // Trim: linked tracks move together, see TrimModel.h. Each is one undo step.
+    bool setTrackGain(TrackId id, double gainDb);
+    bool detachTrim(TrackId id);
+    bool attachTrim(TrackId id);
+    bool applyTrim(const std::vector<TrimChange>& changes);
     bool applyArrangement(const ArrangementCandidate& candidate);
     TrackId addTrack(Track track); // gets a fresh id and goes to the unplaced list
 

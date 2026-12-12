@@ -1,6 +1,7 @@
 #include "SidePlayer.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace reeltease::audio
 {
@@ -58,14 +59,35 @@ PreflightResult preflightSide(const TapeSide& side, TrackSourceFactory& factory)
     return result;
 }
 
-SidePlayer::SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode m)
+SidePlayer::SidePlayer(SideTimeline timeline, std::vector<std::unique_ptr<TrackSource>> sources, ReaderMode m,
+                       std::vector<double> gainsDb)
     : line(std::move(timeline)), mode(m), pool(line, std::move(sources), m)
 {
+    setGains(gainsDb);
+}
+
+void SidePlayer::setGains(const std::vector<double>& gainsDb)
+{
+    trackGainCount = gainsDb.size();
+    trackGains = std::make_unique<std::atomic<double>[]>(trackGainCount);
+    for (std::size_t i = 0; i < trackGainCount; ++i)
+        trackGains[i].store(gainsDb[i], std::memory_order_relaxed);
+    gain.prepare(line.deviceRate());
+}
+
+void SidePlayer::setTrackGainDb(int trackIndex, double gainDb) noexcept
+{
+    if (trackIndex >= 0 && static_cast<std::size_t>(trackIndex) < trackGainCount)
+        trackGains[static_cast<std::size_t>(trackIndex)].store(gainDb, std::memory_order_relaxed);
 }
 
 SidePlayer::SidePlayer(const TapeSide& side, std::vector<std::unique_ptr<TrackSource>> sources, double deviceRate, ReaderMode m)
     : line(timelineFor(side, sources, deviceRate)), mode(m), pool(line, std::move(sources), m)
 {
+    std::vector<double> gains;
+    for (const auto& t : side.tracks)
+        gains.push_back(t.gainDb);
+    setGains(gains);
 }
 
 bool SidePlayer::prime(std::chrono::milliseconds timeout)
@@ -105,6 +127,26 @@ void SidePlayer::render(float* const* outputs, int numChannels, int numSamples) 
                 blockMissed = true;
                 missing.fetch_add(lost, std::memory_order_relaxed);
             }
+
+            const auto index = static_cast<std::size_t>(seg.trackIndex);
+            const double db = index < trackGainCount ? trackGains[index].load(std::memory_order_relaxed) : 0.0;
+            if (seg.trackIndex != activeTrack)
+            {
+                gain.snapToDb(db); // a track starts exactly at its own gain, with no ramp across the join
+                activeTrack = seg.trackIndex;
+            }
+            else
+                gain.setTargetDb(db);
+            float* left = outputs[0] + written;
+            float* right = outputs[1] + written;
+            gain.process(left, right, static_cast<int>(span));
+
+            std::int64_t over = 0;
+            for (std::int64_t i = 0; i < span; ++i)
+                if (std::abs(left[i]) > 1.0f || std::abs(right[i]) > 1.0f)
+                    ++over;
+            if (over > 0)
+                clipped.fetch_add(over, std::memory_order_relaxed);
         }
         p += span;
         written += static_cast<int>(span);

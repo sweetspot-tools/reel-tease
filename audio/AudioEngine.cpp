@@ -1,6 +1,8 @@
 #include "AudioEngine.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 
 namespace reeltease::audio
 {
@@ -33,6 +35,50 @@ EngineResult AudioEngine::prepare(std::shared_ptr<const PlaybackSnapshot> next)
     return EngineResult::Ok;
 }
 
+namespace
+{
+std::string oneDecimal(double v)
+{
+    char buffer[32];
+    std::snprintf(buffer, sizeof buffer, "%.1f", v);
+    return buffer;
+}
+} // namespace
+
+bool AudioEngine::predictClipping(const TapeSide& tapeSide, int firstIndexInSide)
+{
+    // A cut or no change can only clip a file that already overs, which the observed count still catches. A boost
+    // needs a measured peak to be allowed.
+    bool found = false;
+    for (std::size_t i = 0; i < tapeSide.tracks.size(); ++i)
+    {
+        const auto& t = tapeSide.tracks[i];
+        if (!(t.gainDb > 0.0))
+            continue;
+        const auto peak = peakProvider ? peakProvider(t) : std::nullopt;
+        std::string message;
+        if (!peak)
+            message = "a boost of +" + oneDecimal(t.gainDb) + " dB needs the file measured first: analyse the levels";
+        else if (*peak + t.gainDb > 1.0e-9)
+            message = "with its gain this track would reach " + oneDecimal(*peak + t.gainDb) + " dBFS, past digital full scale";
+        else
+            continue;
+        problems.push_back({firstIndexInSide + static_cast<int>(i), t.path, message});
+        found = true;
+    }
+    return found;
+}
+
+void AudioEngine::setLiveGain(TrackId id, double gainDb)
+{
+    if (!player || !snapshot || mode.load() != TransportMode::Side)
+        return;
+    const auto& tracks = snapshot->side(playingSide).tracks;
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].id == id)
+            player->setTrackGainDb(static_cast<int>(i), gainDb);
+}
+
 EngineResult AudioEngine::startSide(SideId which)
 {
     if (!onControlThread())
@@ -44,6 +90,8 @@ EngineResult AudioEngine::startSide(SideId which)
 
     problems.clear();
     std::unique_ptr<SidePlayer> next;
+    if (predictClipping(snapshot->side(which), 0))
+        return EngineResult::WouldClip;
     if (sourceFactory)
     {
         auto preflight = preflightSide(snapshot->side(which), *sourceFactory);
@@ -74,6 +122,8 @@ EngineResult AudioEngine::startPreview(SideId which, int transition, Duration ta
     pair.tracks = {snapshot->side(which).tracks[static_cast<std::size_t>(plan->fromTrack)],
                    snapshot->side(which).tracks[static_cast<std::size_t>(plan->toTrack)]};
     problems.clear();
+    if (predictClipping(pair, plan->fromTrack))
+        return EngineResult::WouldClip;
     auto preflight = preflightSide(pair, *sourceFactory);
     if (!preflight.ok())
     {
@@ -85,7 +135,8 @@ EngineResult AudioEngine::startPreview(SideId which, int transition, Duration ta
 
     const auto rate = backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0;
     auto timeline = buildPreviewTimeline(*plan, preflight.sources[0]->info(), preflight.sources[1]->info(), rate);
-    auto next = std::make_unique<SidePlayer>(std::move(timeline), std::move(preflight.sources), ReaderMode::Threaded);
+    auto next = std::make_unique<SidePlayer>(std::move(timeline), std::move(preflight.sources), ReaderMode::Threaded,
+                                      std::vector<double>{pair.tracks[0].gainDb, pair.tracks[1].gainDb});
     return launch(which, std::move(next), TransportMode::Preview, transition);
 }
 
@@ -96,6 +147,7 @@ EngineResult AudioEngine::launch(SideId which, std::unique_ptr<SidePlayer> next,
         player->prime(std::chrono::milliseconds(2000));
 
     meterBridge.prepare(backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0);
+    playingSide = which;
     side.store(which);
     mode.store(m);
     previewIndex.store(previewTransition);
@@ -103,6 +155,7 @@ EngineResult AudioEngine::launch(SideId which, std::unique_ptr<SidePlayer> next,
     position.store(0);
     underrunBlocks.store(0);
     readErrorCount.store(0);
+    clippedCount.store(0);
     // Publish Playing before the device can call us, so the first block already counts.
     state.store(EngineState::Playing);
     if (!backend.start(callback))
@@ -151,7 +204,8 @@ TransportSnapshot AudioEngine::transport() const noexcept
     t.totalSamples = total.load();
     t.underruns = underrunBlocks.load();
     t.readErrors = readErrorCount.load();
-    t.trusted = t.underruns == 0 && t.readErrors == 0;
+    t.clippedSamples = clippedCount.load();
+    t.trusted = t.underruns == 0 && t.readErrors == 0 && t.clippedSamples == 0;
     return t;
 }
 
@@ -171,6 +225,7 @@ void AudioEngine::Callback::renderBlock(float* const* outputs, int numChannels, 
         engine.position.store(p->position(), std::memory_order_release);
         engine.underrunBlocks.store(p->underrunBlocks(), std::memory_order_relaxed);
         engine.readErrorCount.store(p->readErrors(), std::memory_order_relaxed);
+        engine.clippedCount.store(p->clippedSamples(), std::memory_order_relaxed);
         if (p->finished())
         {
             auto playing = EngineState::Playing;

@@ -1,6 +1,7 @@
 #include "ProjectController.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace reeltease
 {
@@ -72,6 +73,42 @@ bool ProjectController::moveTrack(TrackId id, Destination to)
     return true;
 }
 
+bool ProjectController::setTrackGain(TrackId id, double gainDb)
+{
+    auto next = current;
+    if (!reeltease::setTrackGain(next, id, gainDb))
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool ProjectController::detachTrim(TrackId id)
+{
+    auto next = current;
+    if (!detachTrack(next, id))
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool ProjectController::attachTrim(TrackId id)
+{
+    auto next = current;
+    if (!attachTrack(next, id))
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool ProjectController::applyTrim(const std::vector<TrimChange>& changes)
+{
+    auto next = current;
+    if (!applyTrimChanges(next, changes))
+        return false;
+    commit(std::move(next));
+    return true;
+}
+
 bool ProjectController::moveUp(TrackId id)
 {
     const auto at = locate(id);
@@ -129,6 +166,13 @@ TrackId ProjectController::addTrack(Track track)
 {
     auto next = current;
     track.id = next.allocateTrackId();
+    // A new file joins the linked group only while the group sits at 0 dB: otherwise it would be boosted or cut
+    // before anyone measured it.
+    if (const auto group = linkedGainDb(next); group && std::abs(*group) > 1.0e-9)
+    {
+        track.trimLinked = false;
+        track.gainDb = 0.0;
+    }
     next.unplaced.push_back(track);
     commit(std::move(next));
     return track.id;

@@ -128,7 +128,9 @@ inline TransportReading transportReading(const audio::TransportSnapshot& t, doub
     else
         r.remaining = "--:--";
 
-    if (t.underruns > 0)
+    if (t.clippedSamples > 0)
+        r.warning = "CLIPPING " + std::to_string(t.clippedSamples) + " SAMPLES - RECORDING NOT TRUSTED";
+    else if (t.underruns > 0)
         r.warning = "UNDERRUNS " + std::to_string(t.underruns) + " - RECORDING NOT TRUSTED";
     else if (t.readErrors > 0)
         r.warning = "READ ERRORS - RECORDING NOT TRUSTED";

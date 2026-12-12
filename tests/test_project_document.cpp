@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "ProjectDocument.h"
+#include "TrimModel.h"
 
 using namespace reeltease;
 
@@ -111,7 +112,7 @@ TEST_CASE("the file is readable JSON with a version", "[persistence]")
     const auto parsed = juce::JSON::parse(file.loadFileAsString());
     REQUIRE(parsed.isObject());
     CHECK(parsed["format"].toString() == "reel-tease-project");
-    CHECK(static_cast<int>(parsed["version"]) == 1);
+    CHECK(static_cast<int>(parsed["version"]) == 2);
     CHECK(file.loadFileAsString().containsChar('\n')); // not squeezed onto one line
 }
 
@@ -308,4 +309,41 @@ TEST_CASE("an invalid preset snapshot stops the save before anything is written"
     const auto file = tmp.dir.getChildFile("p.reeltease");
     CHECK_FALSE(saveProjectAtomically(project, file).ok);
     CHECK_FALSE(file.exists());
+}
+
+TEST_CASE("trim survives a save and a load, and old files have none", "[persistence][trim]")
+{
+    TempDir tmp;
+    const auto file = tmp.dir.getChildFile("trim.reeltease");
+    auto p = sampleProject(tmp.dir.getChildFile("audio"));
+    REQUIRE(setTrackGain(p, p.sideA.tracks[0].id, 3.5));
+    REQUIRE(detachTrack(p, p.sideA.tracks[1].id));
+    REQUIRE(setTrackGain(p, p.sideA.tracks[1].id, -2.0));
+    REQUIRE(saveProjectAtomically(p, file).ok);
+
+    const auto loaded = loadProject(file);
+    REQUIRE(loaded.status == LoadStatus::Ok);
+    CHECK(loaded.project->sideA.tracks[0].gainDb == 3.5);
+    CHECK(loaded.project->sideA.tracks[0].trimLinked);
+    CHECK(loaded.project->sideA.tracks[1].gainDb == -2.0);
+    CHECK_FALSE(loaded.project->sideA.tracks[1].trimLinked);
+
+    const auto old = loadProject(fixture("v1-minimal.json"));
+    REQUIRE(old.status == LoadStatus::Ok);
+    for (const auto& t : old.project->sideA.tracks)
+    {
+        CHECK(t.gainDb == 0.0);
+        CHECK(t.trimLinked);
+    }
+}
+
+TEST_CASE("a gain outside the supported range is refused, not clamped", "[persistence][trim]")
+{
+    TempDir tmp;
+    const auto file = tmp.dir.getChildFile("bad.reeltease");
+    REQUIRE(saveProjectAtomically(sampleProject(tmp.dir.getChildFile("audio")), file).ok);
+    auto text = file.loadFileAsString();
+    text = text.replaceFirstOccurrenceOf("\"gainDb\": 0", "\"gainDb\": 60");
+    file.replaceWithText(text);
+    CHECK(loadProject(file).status == LoadStatus::Malformed);
 }

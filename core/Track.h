@@ -31,6 +31,9 @@ struct Track
     std::string artist;
     Duration duration;
     TransitionSettings transition; // "pause after this track"
+    // Non-destructive level change in dB; the file is never touched. Linked tracks share one gain (see TrimModel.h).
+    double gainDb = 0.0;
+    bool trimLinked = true;
     // Identity of the file when it was last inspected (0 = not recorded); lets a reopened project notice a changed file.
     std::int64_t fileSizeBytes = 0;
     std::int64_t fileModifiedMillis = 0;

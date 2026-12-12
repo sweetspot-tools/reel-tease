@@ -1,11 +1,13 @@
 #pragma once
 
+#include <map>
 #include <memory>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ArrangementChooser.h"
 #include "AudioSettingsComponent.h"
+#include "LevelsComponent.h"
 #include "AudioEngine.h"
 #include "JuceAudioDeviceBackend.h"
 #include "JuceTrackSource.h"
@@ -43,6 +45,7 @@ private:
     void addTracks();
     void exportPlaylists();
     void openAudioSettings();
+    void openLevels();
     void timerCallback() override;
     std::shared_ptr<const audio::PlaybackSnapshot> makeSnapshot() const;
     bool ensureRouting();
@@ -62,6 +65,7 @@ private:
     juce::TextButton addButton { "Add tracks" };
     juce::TextButton exportButton { "Export M3U8" };
     juce::TextButton audioButton { "Audio" };
+    juce::TextButton levelsButton { "Levels" };
     juce::TextButton undoButton { "Undo" };
     juce::TextButton redoButton { "Redo" };
     fairy_juce::WearLayer background { fairy_juce::WearLayer::Layer::Background };
@@ -70,6 +74,9 @@ private:
     juce::AudioDeviceManager deviceManager;
     audio::JuceAudioDeviceBackend deviceBackend { deviceManager };
     juce::Component::SafePointer<juce::DialogWindow> audioDialog;
+    juce::Component::SafePointer<juce::DialogWindow> levelsDialog;
+    juce::Component::SafePointer<LevelsComponent> levelsView;
+    std::map<std::uint64_t, TrackMeasurement> measurements; // what Analyze found, by track id; not saved
 
     juce::AudioFormatManager formats;
     audio::JuceTrackSourceFactory trackSources { formats };

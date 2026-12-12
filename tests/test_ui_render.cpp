@@ -5,6 +5,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <catch2/catch_approx.hpp>
+
 #include "MainComponent.h"
 
 using namespace reeltease;
@@ -173,4 +175,52 @@ TEST_CASE("the audio settings render and never arm a routing without a usable de
     CHECK(settings.validation().ok() == (settings.validation().problems.empty()));
     (void) notifications;
     (void) lastValid;
+}
+
+TEST_CASE("levels: measurements give a proposal, Apply makes one undo step", "[ui][levels]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    ProjectController controller(sample());
+    std::map<std::uint64_t, TrackMeasurement> measurements;
+    const double lufs[] = { -16.0, -13.0, -20.0 };
+    for (std::uint64_t id = 1; id <= 3; ++id)
+    {
+        TrackMeasurement m;
+        m.id = TrackId { id };
+        m.samplePeakDb = -6.0 + static_cast<double>(id);
+        m.rmsDb = lufs[id - 1] - 4.0;
+        m.lufs = lufs[id - 1];
+        measurements[id] = m;
+    }
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    audio::JuceTrackSourceFactory factory(formats);
+
+    ui::LevelsComponent levels(controller, measurements, factory);
+    CHECK(levels.numRows() == 7);
+    REQUIRE(levels.currentProposal().has_value());
+    CHECK(levels.canApply());
+    // Tracks 1-3 are measured and linked, and the other four are not: the shared gain is set by the loudest (-13 LUFS).
+    CHECK(levels.currentProposal()->linkedGainDb == Catch::Approx(-3.0));
+
+    auto image = levels.createComponentSnapshot(levels.getLocalBounds(), false, 1.0f);
+    CHECK(image.getWidth() == levels.getWidth());
+    if (const char* dir = std::getenv("REEL_TEASE_RENDER_DIR"))
+    {
+        juce::FileOutputStream stream(juce::File(dir).getChildFile("levels.png"));
+        stream.setPosition(0);
+        stream.truncate();
+        juce::PNGImageFormat().writeImageToStream(image, stream);
+    }
+
+    levels.apply();
+    CHECK(controller.project().sideA.tracks[0].gainDb == Catch::Approx(-3.0));
+    CHECK(controller.project().sideA.tracks[1].gainDb == Catch::Approx(-3.0));
+    CHECK(controller.project().unplaced[0].gainDb == Catch::Approx(-3.0)); // linked, even if never measured
+    levels.refresh();
+    CHECK_FALSE(levels.canApply()); // nothing left to apply
+
+    REQUIRE(controller.undo()); // a single step
+    CHECK(controller.project().sideA.tracks[0].gainDb == 0.0);
+    CHECK_FALSE(controller.canUndo());
 }
