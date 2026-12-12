@@ -51,9 +51,17 @@ target_link_libraries(reel_tease_export PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 
+# Measurement: sample peak, RMS and BS.1770 loudness. Pure DSP, std only.
+add_library(reel_tease_analysis STATIC
+    analysis/LevelMeter.cpp
+    analysis/LoudnessMeter.cpp)
+target_include_directories(reel_tease_analysis PUBLIC analysis)
+target_link_libraries(reel_tease_analysis PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 # Realtime audio engine: std only at its boundary; devices sit behind AudioDeviceBackend.
 add_library(reel_tease_audio STATIC
     audio/AudioEngine.cpp
+    audio/MeterBridge.cpp
     audio/DeviceRouting.cpp
     audio/RoutingSettings.cpp
     audio/SideTimeline.cpp
@@ -63,7 +71,7 @@ add_library(reel_tease_audio STATIC
     audio/FakeAudioDeviceBackend.cpp)
 target_include_directories(reel_tease_audio PUBLIC audio)
 target_compile_definitions(reel_tease_audio PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(reel_tease_audio PUBLIC reel_tease_core juce::juce_core
+target_link_libraries(reel_tease_audio PUBLIC reel_tease_core reel_tease_analysis juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # The real sound card: JUCE device types behind the same AudioDeviceBackend boundary.
@@ -79,6 +87,7 @@ add_library(reel_tease_ui STATIC
     ui/SideListComponent.cpp
     ui/ArrangementChooser.cpp
     ui/TransportComponent.cpp
+    ui/MeterComponent.cpp
     ui/AudioSettingsComponent.cpp
     ui/MainComponent.cpp)
 target_include_directories(reel_tease_ui PUBLIC ui)

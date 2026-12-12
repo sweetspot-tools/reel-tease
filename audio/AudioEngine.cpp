@@ -95,6 +95,7 @@ EngineResult AudioEngine::launch(SideId which, std::unique_ptr<SidePlayer> next,
     if (player)
         player->prime(std::chrono::milliseconds(2000));
 
+    meterBridge.prepare(backend.sampleRate() > 0.0 ? backend.sampleRate() : 48000.0);
     side.store(which);
     mode.store(m);
     previewIndex.store(previewTransition);
@@ -165,6 +166,8 @@ void AudioEngine::Callback::renderBlock(float* const* outputs, int numChannels, 
     if (auto* p = engine.player.get())
     {
         p->render(outputs, numChannels, numSamples);
+        if (numChannels >= 2)
+            engine.meterBridge.process(outputs[0], outputs[1], numSamples);
         engine.position.store(p->position(), std::memory_order_release);
         engine.underrunBlocks.store(p->underrunBlocks(), std::memory_order_relaxed);
         engine.readErrorCount.store(p->readErrors(), std::memory_order_relaxed);

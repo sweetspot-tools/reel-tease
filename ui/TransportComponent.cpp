@@ -10,6 +10,8 @@ TransportComponent::TransportComponent()
 {
     for (auto* b : {&playA, &playB, &stopButton, &sideButton, &previousButton, &previewButton, &nextButton})
         addAndMakeVisible(*b);
+    addAndMakeVisible(meter);
+    meter.onReset = [this] { if (onResetMeters) onResetMeters(); };
 
     playA.onClick = [this] { if (onPlay) onPlay(audio::SideId::A); };
     playB.onClick = [this] { if (onPlay) onPlay(audio::SideId::B); };
@@ -45,6 +47,12 @@ void TransportComponent::setReading(const TransportReading& r, int transitionCou
     repaint();
 }
 
+juce::Rectangle<int> TransportComponent::readoutBounds() const
+{
+    auto box = boxBounds().reduced(14, 8);
+    return box.removeFromRight(juce::jmin(220, box.getWidth() / 3));
+}
+
 juce::Rectangle<int> TransportComponent::boxBounds() const
 {
     return getLocalBounds().withTrimmedBottom(10);
@@ -54,8 +62,7 @@ void TransportComponent::paint(juce::Graphics& g)
 {
     RackLookAndFeel::drawBoxWithTitle(g, boxBounds(), "TRANSPORT", RackLookAndFeel::TitleSide::bottom);
 
-    auto box = boxBounds().reduced(14, 8);
-    auto readout = box.removeFromRight(juce::jmin(230, box.getWidth() / 3));
+    auto readout = readoutBounds();
     g.setFont(RackLookAndFeel::silkscreenFont(11.0f));
     g.setColour(reading.active ? fairy_juce::colours::amber : fairy_juce::colours::white);
     g.drawText(juce::String(reading.status), readout.removeFromTop(16), juce::Justification::centredRight, false);
@@ -80,9 +87,11 @@ void TransportComponent::paint(juce::Graphics& g)
 
 void TransportComponent::resized()
 {
-    auto box = boxBounds().reduced(12, 0);
-    box.removeFromRight(juce::jmin(236, box.getWidth() / 3));
-    auto row = box.withSizeKeepingCentre(box.getWidth(), 26);
+    auto box = boxBounds().reduced(12, 8);
+    box.removeFromRight(readoutBounds().getWidth() + 8);
+    auto row = box.removeFromTop(26);
+    box.removeFromTop(6);
+    meter.setBounds(box);
     const auto place = [&](juce::Component& c, int w, int gapAfter) {
         c.setBounds(row.removeFromLeft(w));
         row.removeFromLeft(gapAfter);

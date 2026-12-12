@@ -303,3 +303,25 @@ TEST_CASE("transport reading: status, time left and warnings", "[ui-model][trans
     CHECK(ui::transportReading(t, 48000.0, 3).status == "FINISHED");
     CHECK(ui::transportReading(t, 48000.0, 3).remaining == "-0:00");
 }
+
+TEST_CASE("level text: one decimal, -inf for silence", "[ui-model][meters]")
+{
+    CHECK(ui::formatLevel(-3.0103) == "-3.0");
+    CHECK(ui::formatLevel(-23.04) == "-23.0");
+    CHECK(ui::formatLevel(0.0) == "0.0");
+    CHECK(ui::formatLevel(-0.04) == "0.0");
+    CHECK(ui::formatLevel(1.26) == "1.3");
+    CHECK(ui::formatLevel(-std::numeric_limits<double>::infinity()) == "-inf");
+    CHECK(ui::formatLevel(-250.0) == "-inf");
+}
+
+TEST_CASE("level LEDs: nothing below the floor, all of them at full scale", "[ui-model][meters]")
+{
+    CHECK(ui::litSegmentsFor(-std::numeric_limits<double>::infinity(), 40) == 0);
+    CHECK(ui::litSegmentsFor(-60.0, 40) == 0);
+    CHECK(ui::litSegmentsFor(-59.9, 40) == 1); // a signal never looks like silence
+    CHECK(ui::litSegmentsFor(-30.0, 40) == 20);
+    CHECK(ui::litSegmentsFor(-0.1, 40) == 40);
+    CHECK(ui::litSegmentsFor(0.0, 40) == 40);
+    CHECK(ui::litSegmentsFor(3.0, 40) == 40);
+}

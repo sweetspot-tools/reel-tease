@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AudioDeviceBackend.h"
+#include "MeterBridge.h"
 #include "PlaybackSnapshot.h"
 #include "SidePlayer.h"
 #include "TrackSource.h"
@@ -76,6 +77,9 @@ public:
     const std::vector<PreflightProblem>& preflightProblems() const noexcept { return problems; }
 
     TransportSnapshot transport() const noexcept;
+    // Peak, RMS and loudness of what is being played; reset at the start of every side or preview.
+    MeterSnapshot meters() const noexcept { return meterBridge.snapshot(); }
+    void resetMeters() noexcept { meterBridge.requestReset(); }
 
 private:
     class Callback final : public RenderCallback
@@ -105,6 +109,7 @@ private:
     std::atomic<TransportMode> mode{TransportMode::Side};
     std::atomic<int> previewIndex{-1};
     std::atomic<std::int64_t> total{0};
+    MeterBridge meterBridge;
     std::atomic<std::int64_t> underrunBlocks{0};
     std::atomic<std::int64_t> readErrorCount{0};
 };

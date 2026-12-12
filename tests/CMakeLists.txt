@@ -11,8 +11,9 @@ add_executable(reel_tease_tests
     test_device_routing.cpp
     test_juce_audio_backend.cpp
     test_side_player.cpp
-    test_transition_preview.cpp)
-target_link_libraries(reel_tease_tests PRIVATE reel_tease_core reel_tease_files reel_tease_persistence reel_tease_ui reel_tease_export reel_tease_audio reel_tease_audio_juce Catch2::Catch2WithMain)
+    test_transition_preview.cpp
+    test_meters.cpp)
+target_link_libraries(reel_tease_tests PRIVATE reel_tease_core reel_tease_files reel_tease_persistence reel_tease_ui reel_tease_export reel_tease_audio reel_tease_audio_juce reel_tease_analysis Catch2::Catch2WithMain)
 target_compile_definitions(reel_tease_tests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 REEL_TEASE_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 include(Catch)

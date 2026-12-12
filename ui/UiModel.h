@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 
@@ -133,5 +135,26 @@ inline TransportReading transportReading(const audio::TransportSnapshot& t, doub
     else if (t.state == EngineState::Error)
         r.warning = "PLAYBACK STOPPED - POSITION KEPT";
     return r;
+}
+
+// "-3.1", or "-inf" when there is nothing to read.
+inline std::string formatLevel(double db)
+{
+    if (!(db > -200.0))
+        return "-inf";
+    const auto tenths = static_cast<long>(std::lround(db * 10.0));
+    const auto magnitude = std::labs(tenths);
+    return std::string(tenths < 0 ? "-" : "") + std::to_string(magnitude / 10) + "." + std::to_string(magnitude % 10);
+}
+
+// How many of `segments` LEDs a level lights on a scale from `floorDb` (nothing) to 0 dBFS (all of them).
+inline int litSegmentsFor(double db, int segments, double floorDb = -60.0)
+{
+    if (!(db > floorDb))
+        return 0;
+    if (db >= 0.0)
+        return segments;
+    const double fraction = (db - floorDb) / (0.0 - floorDb);
+    return std::clamp(static_cast<int>(std::ceil(fraction * segments)), 1, segments);
 }
 } // namespace reeltease::ui

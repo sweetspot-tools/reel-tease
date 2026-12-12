@@ -14,3 +14,10 @@ JUCE modules bundle further third-party code (zlib, libpng, FLAC, Ogg Vorbis and
 | Component | License | Notes |
 |---|---|---|
 | `vendors/fairy-juce-ui` | AGPL-3.0 | Fairy Tapes look and feel for JUCE, extracted from Swingers. Includes Homemade Apple (Apache-2.0, `vendors/fairy-juce-ui/assets/fonts`). |
+
+## Adapted code
+
+| Source | Authors | License | Used in |
+|---|---|---|---|
+| Happy Ending LUFS meter (Fairy Tapes) | Sweetspot Tools (same authors) | GPL-3.0, used here under AGPL-3.0 (GPLv3 section 13) | `analysis/LoudnessMeter.*` (adds a momentary reading; API and namespace changed) |
+| [libebur128](https://github.com/jiixyj/libebur128) (K-weighting prototype constants only) | Jan Kokemüller | MIT ([LICENSES/libebur128-MIT.txt](LICENSES/libebur128-MIT.txt)) | `analysis/LoudnessMeter.cpp` |

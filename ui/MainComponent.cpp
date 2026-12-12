@@ -54,6 +54,7 @@ MainComponent::MainComponent(CassetteProject project)
     engine.setSourceFactory(std::shared_ptr<audio::TrackSourceFactory>(&trackSources, [](audio::TrackSourceFactory*) {}));
     transport.onPlay = [this](audio::SideId side) { play(side); };
     transport.onStop = [this] { stopPlayback(); };
+    transport.onResetMeters = [this] { engine.resetMeters(); };
     transport.onPreviousTransition = [this] { stepTransition(-1); };
     transport.onNextTransition = [this] { stepTransition(+1); };
     transport.onPreviewTransition = [this] { stepTransition(0); };
@@ -248,6 +249,7 @@ void MainComponent::timerCallback()
     const auto& project = controller.project();
     const auto& side = transport.previewSide() == audio::SideId::A ? project.sideA : project.sideB;
     const auto count = audio::transitionCount(side);
+    transport.setMeters(engine.meters());
     transport.setReading(transportReading(engine.transport(), deviceBackend.sampleRate(), count), count, navigator.current());
 }
 
@@ -305,7 +307,7 @@ void MainComponent::resized()
     const bool narrow = area.getWidth() < 760;
     auto bottom = area.removeFromBottom(narrow ? 120 : 130);
     area.removeFromBottom(8);
-    transport.setBounds(area.removeFromBottom(66));
+    transport.setBounds(area.removeFromBottom(104));
     area.removeFromBottom(2);
     chooser.setBounds(bottom.removeFromRight(narrow ? bottom.getWidth() / 2 : bottom.getWidth() / 2));
     bottom.removeFromRight(8);
