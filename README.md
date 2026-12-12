@@ -26,3 +26,7 @@ Linux needs the usual JUCE development packages (ALSA, FreeType, X11, GL); see `
 ## Stack
 
 C++20, CMake, JUCE 8, Catch2, AGPL-3.0. Targets: Linux, Windows, and macOS.
+
+## Versioning
+
+Milestone A is `v1.0.0`. Each later milestone is tagged as the next minor version when it is complete: B `v1.1.0`, C `v1.2.0`, D `v1.3.0`. Tags are annotated and sit on the commit that completes the milestone.
