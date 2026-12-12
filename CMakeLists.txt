@@ -6,6 +6,18 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Optional sanitizers for the whole build: -DREEL_TEASE_SANITIZE=address (ASan + UBSan) or =thread (TSan).
+set(REEL_TEASE_SANITIZE "" CACHE STRING "address, thread or empty")
+if(REEL_TEASE_SANITIZE STREQUAL "address")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+elseif(REEL_TEASE_SANITIZE STREQUAL "thread")
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=thread)
+elseif(NOT REEL_TEASE_SANITIZE STREQUAL "")
+    message(FATAL_ERROR "REEL_TEASE_SANITIZE must be address, thread or empty")
+endif()
+
 add_subdirectory(vendors/JUCE)
 add_subdirectory(vendors/Catch2)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/vendors/Catch2/extras)
@@ -121,5 +133,11 @@ target_link_libraries(ReelTease PRIVATE
     juce::juce_audio_utils
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+# Playback soak tool: a long side through the fake device. The short run is a CI check; long runs are manual.
+add_executable(reel_tease_audio_smoke tools/audio_smoke.cpp)
+target_link_libraries(reel_tease_audio_smoke PRIVATE reel_tease_audio juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+add_test(NAME audio_smoke_short COMMAND reel_tease_audio_smoke --minutes 1 --speed 120)
 
 add_subdirectory(tests)

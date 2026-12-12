@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <juce_gui_basics/juce_gui_basics.h>
+
 #include "JuceAudioDeviceBackend.h"
 
 using namespace reeltease::audio;
@@ -7,6 +9,7 @@ using namespace reeltease::audio;
 // No sound card is needed: enumeration must simply work (and may return nothing) on a headless CI machine.
 TEST_CASE("the JUCE backend enumerates devices without opening any", "[audio][juce]")
 {
+    juce::ScopedJuceInitialiser_GUI gui; // the device manager needs a message manager
     juce::AudioDeviceManager manager;
     JuceAudioDeviceBackend backend(manager);
 
@@ -25,6 +28,7 @@ TEST_CASE("the JUCE backend enumerates devices without opening any", "[audio][ju
 
 TEST_CASE("the JUCE backend refuses to start before a routing is selected", "[audio][juce]")
 {
+    juce::ScopedJuceInitialiser_GUI gui; // the device manager needs a message manager
     juce::AudioDeviceManager manager;
     JuceAudioDeviceBackend backend(manager);
 
@@ -41,6 +45,7 @@ TEST_CASE("the JUCE backend refuses to start before a routing is selected", "[au
 
 TEST_CASE("an invalid routing is not remembered by the JUCE backend", "[audio][juce]")
 {
+    juce::ScopedJuceInitialiser_GUI gui; // the device manager needs a message manager
     juce::AudioDeviceManager manager;
     JuceAudioDeviceBackend backend(manager);
 
