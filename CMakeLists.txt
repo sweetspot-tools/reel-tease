@@ -51,6 +51,13 @@ target_link_libraries(reel_tease_export PUBLIC reel_tease_core juce::juce_core
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 
+# Realtime audio engine: std only at its boundary; devices sit behind AudioDeviceBackend.
+add_library(reel_tease_audio STATIC
+    audio/AudioEngine.cpp
+    audio/FakeAudioDeviceBackend.cpp)
+target_include_directories(reel_tease_audio PUBLIC audio)
+target_link_libraries(reel_tease_audio PUBLIC reel_tease_core)
+
 add_library(reel_tease_ui STATIC
     ui/ReelTeaseLookAndFeel.cpp
     ui/CapacityBar.cpp
