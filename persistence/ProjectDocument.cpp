@@ -72,6 +72,19 @@ juce::var trackToVar(const Track& t, const juce::File& projectFolder)
     o->setProperty("previewIntroMicros", micros(t.transition.previewIntro));
     o->setProperty("gainDb", t.gainDb);
     o->setProperty("trimLinked", t.trimLinked);
+    if (t.preparation)
+    {
+        const auto& p = *t.preparation;
+        auto* prep = new juce::DynamicObject();
+        prep->setProperty("bypass", p.bypass);
+        prep->setProperty("gainDb", p.gainDb);
+        prep->setProperty("subsonicFilter", p.subsonicFilter);
+        prep->setProperty("toneTiltDb", p.toneTiltDb);
+        prep->setProperty("glueAmount", p.glueAmount);
+        prep->setProperty("peakControlDb", p.peakControlDb);
+        prep->setProperty("source", p.source == PreparationSource::User ? "user" : "proposal");
+        o->setProperty("preparation", juce::var(prep));
+    }
     o->setProperty("fileSizeBytes", juce::var(static_cast<juce::int64>(t.fileSizeBytes)));
     o->setProperty("fileModifiedMillis", juce::var(static_cast<juce::int64>(t.fileModifiedMillis)));
     return juce::var(o);
@@ -191,6 +204,32 @@ Track readTrack(const juce::var& v, const juce::File& projectFolder, bool& missi
         if (!v["trimLinked"].isBool())
             refuse("\"trimLinked\" in " + where + " is not true or false");
         t.trimLinked = static_cast<bool>(v["trimLinked"]);
+    }
+    if (has(v, "preparation"))
+    {
+        const auto& pv = v["preparation"];
+        if (!pv.isObject())
+            refuse("\"preparation\" in " + where + " is not an object");
+        const auto number = [&](const char* key, double fallback) {
+            if (!pv.hasProperty(key))
+                return fallback;
+            const auto& x = pv[key];
+            if (!(x.isInt() || x.isInt64() || x.isDouble()))
+                refuse(std::string("\"") + key + "\" of the preparation in " + where + " is not a number");
+            const double d = x;
+            return d;
+        };
+        PreparationSettings p;
+        p.gainDb = number("gainDb", 0.0);
+        p.toneTiltDb = number("toneTiltDb", 0.0);
+        p.glueAmount = number("glueAmount", 0.0);
+        p.peakControlDb = number("peakControlDb", 0.0);
+        p.bypass = pv.hasProperty("bypass") && static_cast<bool>(pv["bypass"]);
+        p.subsonicFilter = pv.hasProperty("subsonicFilter") && static_cast<bool>(pv["subsonicFilter"]);
+        p.source = pv.hasProperty("source") && pv["source"].toString() == "user" ? PreparationSource::User : PreparationSource::Proposal;
+        if (!p.valid())
+            refuse("the preparation in " + where + " is outside the supported ranges");
+        t.preparation = p;
     }
     t.fileSizeBytes = optionalInteger(v, "fileSizeBytes", where);
     t.fileModifiedMillis = optionalInteger(v, "fileModifiedMillis", where);

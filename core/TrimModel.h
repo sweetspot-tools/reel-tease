@@ -4,12 +4,10 @@
 #include <vector>
 
 #include "CassetteProject.h"
+#include "GainLimits.h"
 
 namespace reeltease
 {
-inline constexpr double kMinGainDb = -24.0;
-inline constexpr double kMaxGainDb = 24.0;
-
 // Trim is stored on each track: `gainDb` and `trimLinked`. Tracks are linked by default; all linked tracks, on either
 // side or unplaced, share one gain, so moving one moves them all. A detached track keeps the gain it had and moves alone.
 // Every function returns whether anything changed.

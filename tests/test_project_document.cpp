@@ -112,7 +112,7 @@ TEST_CASE("the file is readable JSON with a version", "[persistence]")
     const auto parsed = juce::JSON::parse(file.loadFileAsString());
     REQUIRE(parsed.isObject());
     CHECK(parsed["format"].toString() == "reel-tease-project");
-    CHECK(static_cast<int>(parsed["version"]) == 2);
+    CHECK(static_cast<int>(parsed["version"]) == 3);
     CHECK(file.loadFileAsString().containsChar('\n')); // not squeezed onto one line
 }
 
@@ -344,6 +344,46 @@ TEST_CASE("a gain outside the supported range is refused, not clamped", "[persis
     REQUIRE(saveProjectAtomically(sampleProject(tmp.dir.getChildFile("audio")), file).ok);
     auto text = file.loadFileAsString();
     text = text.replaceFirstOccurrenceOf("\"gainDb\": 0", "\"gainDb\": 60");
+    file.replaceWithText(text);
+    CHECK(loadProject(file).status == LoadStatus::Malformed);
+}
+
+TEST_CASE("accepted tape preparation survives a save and a load; old files have none", "[persistence][preparation]")
+{
+    TempDir tmp;
+    const auto file = tmp.dir.getChildFile("prep.reeltease");
+    auto p = sampleProject(tmp.dir.getChildFile("audio"));
+    PreparationSettings s;
+    s.gainDb = 2.5;
+    s.subsonicFilter = true;
+    s.peakControlDb = 1.5;
+    s.source = PreparationSource::User;
+    p.sideA.tracks[0].preparation = s;
+    REQUIRE(saveProjectAtomically(p, file).ok);
+
+    const auto loaded = loadProject(file);
+    REQUIRE(loaded.status == LoadStatus::Ok);
+    REQUIRE(loaded.project->sideA.tracks[0].preparation.has_value());
+    CHECK(*loaded.project->sideA.tracks[0].preparation == s);
+    CHECK_FALSE(loaded.project->sideA.tracks[1].preparation.has_value());
+
+    const auto old = loadProject(fixture("v1-minimal.json"));
+    REQUIRE(old.status == LoadStatus::Ok);
+    for (const auto& t : old.project->sideA.tracks)
+        CHECK_FALSE(t.preparation.has_value());
+}
+
+TEST_CASE("a preparation outside its ranges is refused, not clamped", "[persistence][preparation]")
+{
+    TempDir tmp;
+    const auto file = tmp.dir.getChildFile("badprep.reeltease");
+    auto p = sampleProject(tmp.dir.getChildFile("audio"));
+    PreparationSettings s;
+    s.peakControlDb = 1.0;
+    p.sideA.tracks[0].preparation = s;
+    REQUIRE(saveProjectAtomically(p, file).ok);
+    auto text = file.loadFileAsString();
+    text = text.replaceFirstOccurrenceOf("\"peakControlDb\": 1", "\"peakControlDb\": 9");
     file.replaceWithText(text);
     CHECK(loadProject(file).status == LoadStatus::Malformed);
 }

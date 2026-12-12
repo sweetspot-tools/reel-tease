@@ -2,9 +2,11 @@
 
 #include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "Duration.h"
+#include "PreparationSettings.h"
 
 namespace reeltease
 {
@@ -34,6 +36,8 @@ struct Track
     // Non-destructive level change in dB; the file is never touched. Linked tracks share one gain (see TrimModel.h).
     double gainDb = 0.0;
     bool trimLinked = true;
+    // Tape preparation the user accepted for this track; empty = none. Separate from any regenerated proposal.
+    std::optional<PreparationSettings> preparation;
     // Identity of the file when it was last inspected (0 = not recorded); lets a reopened project notice a changed file.
     std::int64_t fileSizeBytes = 0;
     std::int64_t fileModifiedMillis = 0;
