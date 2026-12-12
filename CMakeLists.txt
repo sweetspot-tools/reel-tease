@@ -90,6 +90,7 @@ add_library(reel_tease_audio STATIC
     audio/TrackMeasurement.cpp
     audio/GainStage.cpp
     audio/preparation/PreparationGraph.cpp
+    audio/LoudnessMatchedAudition.cpp
     audio/DeviceRouting.cpp
     audio/RoutingSettings.cpp
     audio/SideTimeline.cpp
