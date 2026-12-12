@@ -75,7 +75,8 @@ add_library(reel_tease_calibration STATIC
     calibration/ReturnAnalyzer.cpp
     calibration/ThreeHeadSession.cpp
     calibration/CaptureRecognizer.cpp
-    calibration/TwoHeadSession.cpp)
+    calibration/TwoHeadSession.cpp
+    calibration/TapeCounter.cpp)
 target_include_directories(reel_tease_calibration PUBLIC calibration)
 # Offline FFT work over minutes of audio: unusably slow unoptimised, so it is optimised even in Debug.
 if(NOT MSVC)

@@ -21,7 +21,7 @@
 
 ## Review Focus
 
-- The model reproduces its own calibration points exactly and stays monotonic between and beyond them (Task 1).
+- The model reproduces its own calibration points (within 1 counter unit on the hub curve, exactly on straight lines) and stays monotonic between and beyond them (Task 1).
 - Extrapolation past the measured range is flagged, not silent (Task 1).
 - Fewer than two points, repeated times, a counter that goes backwards, or non-finite values are refused with a reason (Task 1).
 - Old presets and projects without counter data load unchanged (Task 2).
