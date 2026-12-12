@@ -5,6 +5,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "CapacityBar.h"
+#include "CounterView.h"
 #include "ProjectController.h"
 #include "TrackRowComponent.h"
 #include "UiState.h"
@@ -24,6 +25,7 @@ public:
 
     ListId listId() const noexcept { return list; }
     void refresh();              // after the project or the selection changed
+    void setCounter(CounterView view) { counterView = std::move(view); } // sides only; call refresh() after
     bool containsSelection() const;
     void focusList();
     bool listHasFocus() const;
@@ -60,6 +62,7 @@ private:
     UiState& state;
     ListId list;
     juce::String title;
+    CounterView counterView;
     CapacityBar capacity;
     juce::Label summary; // unplaced: "3 tracks · 12:40"
     std::unique_ptr<KeyedListBox> listBox;

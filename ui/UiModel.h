@@ -96,6 +96,7 @@ struct TransportReading
     std::string status;
     std::string remaining; // "-1:23", or "--:--" when the length of what plays is unknown
     std::string warning;   // empty when nothing is wrong
+    std::string counter;   // "COUNTER ~142" while playing, or why there is none; empty when not calibrated
     bool active = false;   // audio is being played right now
 };
 

@@ -22,6 +22,7 @@ public:
         juce::String artist;
         juce::String duration; // "3:27"
         juce::String pause;    // "2.0 s"
+        juce::String counter;  // "~142": where the tape counter should read at the start of this track; empty if unknown
         bool selected = false;
         bool missing = false;     // the audio file was not found
         bool pausePlayed = true;  // false for the last track of a side: kept, not played

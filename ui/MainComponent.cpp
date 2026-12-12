@@ -221,6 +221,7 @@ void MainComponent::openPresets()
     options.dialogBackgroundColour = fairy_juce::colours::panel;
     auto* editor = new PresetEditor(presetStore, today());
     editor->onChanged = [this] {
+        projectChanged(); // a deck's counter readings may have changed
         if (auto* d = calibrateDialog.getComponent())
             if (auto* host = dynamic_cast<CalibrationHost*>(d->getContentComponent()))
                 host->reloadPresets();
@@ -525,7 +526,20 @@ void MainComponent::timerCallback()
     const auto& side = transport.previewSide() == audio::SideId::A ? project.sideA : project.sideB;
     const auto count = audio::transitionCount(side);
     transport.setMeters(engine.meters());
-    transport.setReading(transportReading(engine.transport(), deviceBackend.sampleRate(), count), count, navigator.current());
+    auto reading = transportReading(engine.transport(), deviceBackend.sampleRate(), count);
+    {
+        const auto t = engine.transport();
+        const bool playing = t.state == audio::EngineState::Playing || t.state == audio::EngineState::Stopping || t.state == audio::EngineState::Finished;
+        const auto& view = (playing ? t.side : transport.previewSide()) == audio::SideId::A ? counterA : counterB;
+        if (view.state() == CounterView::State::Ready)
+        {
+            if (playing && t.mode == audio::TransportMode::Side && deviceBackend.sampleRate() > 0.0)
+                reading.counter = "COUNTER " + view.text(Duration::fromSeconds(static_cast<double>(t.positionSamples) / deviceBackend.sampleRate()));
+        }
+        else
+            reading.counter = view.note();
+    }
+    transport.setReading(reading, count, navigator.current());
 }
 
 MainComponent::~MainComponent()
@@ -547,8 +561,34 @@ MainComponent::~MainComponent()
     setLookAndFeel(nullptr);
 }
 
+std::optional<presets::DeckPreset> MainComponent::currentDeck() const
+{
+    const auto& snaps = controller.project().presets;
+    const auto found = snaps.find("deck");
+    if (found == snaps.end())
+        return std::nullopt;
+    const auto read = presets::deckFromVar(juce::JSON::parse(juce::String::fromUTF8(found->second.c_str())));
+    if (read.status != presets::ReadStatus::Ok)
+        return std::nullopt;
+    // the deck as it is in the library now, if it is still there: its counter may have been calibrated since
+    if (const auto live = presetStore.deckById(read.preset.id))
+        return *live;
+    return read.preset;
+}
+
+void MainComponent::updateCounters()
+{
+    const auto deck = currentDeck();
+    const auto& project = controller.project();
+    counterA = CounterView::make(deck, project.sideA.capacity);
+    counterB = CounterView::make(deck, project.sideB.capacity);
+    sideA.setCounter(counterA);
+    sideB.setCounter(counterB);
+}
+
 void MainComponent::projectChanged()
 {
+    updateCounters();
     sideA.refresh();
     sideB.refresh();
     unplaced.refresh();

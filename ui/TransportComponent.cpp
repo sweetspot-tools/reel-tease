@@ -69,6 +69,12 @@ void TransportComponent::paint(juce::Graphics& g)
     g.setFont(RackLookAndFeel::silkscreenFont(15.0f));
     g.setColour(fairy_juce::colours::white);
     g.drawText(juce::String(reading.remaining), readout.removeFromTop(18), juce::Justification::centredRight, false);
+    if (!reading.counter.empty())
+    {
+        g.setFont(RackLookAndFeel::silkscreenFont(9.0f));
+        g.setColour(fairy_juce::colours::silkscreen);
+        g.drawText(juce::String(reading.counter), readout.removeFromTop(13), juce::Justification::centredRight, false);
+    }
     if (!reading.warning.empty())
     {
         g.setFont(RackLookAndFeel::silkscreenFont(8.0f));

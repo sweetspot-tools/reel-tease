@@ -179,6 +179,12 @@ juce::Component* SideListComponent::refreshComponentForRow(int row, bool, juce::
     d.artist = juce::String::fromUTF8(track.artist.c_str());
     d.duration = formatClock(track.duration);
     d.pause = formatPause(track.transition.pause);
+    if (list != ListId::Unplaced)
+    {
+        const auto& project = controller.project();
+        const auto starts = trackStartTimes(list == ListId::SideA ? project.sideA : project.sideB);
+        d.counter = juce::String(counterView.text(starts[static_cast<std::size_t>(row)]));
+    }
     d.selected = state.selected && *state.selected == track.id;
     d.missing = state.missing.count(track.id.value) > 0;
     d.pausePlayed = row + 1 < static_cast<int>(t.size()); // the last track's pause is not played

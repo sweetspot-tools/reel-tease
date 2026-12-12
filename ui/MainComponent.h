@@ -13,6 +13,7 @@
 #include "PresetEditor.h"
 #include "PrepareController.h"
 #include "AudioEngine.h"
+#include "CounterView.h"
 #include "JuceAudioDeviceBackend.h"
 #include "JuceTrackSource.h"
 #include "TransportComponent.h"
@@ -46,6 +47,8 @@ public:
 
 private:
     void projectChanged();
+    void updateCounters();
+    std::optional<presets::DeckPreset> currentDeck() const;
     void addTracks();
     void exportPlaylists();
     void openAudioSettings();
@@ -73,6 +76,7 @@ private:
     UiState state;
 
     SideListComponent sideA, sideB, unplaced;
+    CounterView counterA, counterB; // the same views the side lists use, for the transport
     ArrangementChooser chooser;
     juce::TextButton addButton { "Add tracks" };
     juce::TextButton exportButton { "Export M3U8" };

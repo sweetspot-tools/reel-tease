@@ -11,6 +11,7 @@ namespace col = fairy_juce::colours;
 const juce::Colour red { 0xffe8392b };
 const int kPauseWidth = 58;
 const int kDurationWidth = 46;
+const int kCounterWidth = 56;
 } // namespace
 
 TrackRowComponent::TrackRowComponent()
@@ -69,6 +70,13 @@ void TrackRowComponent::paint(juce::Graphics& g)
 
     area.removeFromRight(kPauseWidth + 8);
     auto durationArea = area.removeFromRight(kDurationWidth);
+    if (data.counter.isNotEmpty())
+    {
+        auto counterArea = area.removeFromRight(kCounterWidth);
+        g.setFont(RackLookAndFeel::silkscreenFont(10.0f));
+        g.setColour(col::silkscreen);
+        g.drawText(data.counter, counterArea, juce::Justification::centredRight, false);
+    }
     g.setFont(RackLookAndFeel::silkscreenFont(12.0f));
     g.setColour(col::white);
     g.drawText(data.duration, durationArea, juce::Justification::centredRight, false);
