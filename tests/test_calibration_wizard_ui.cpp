@@ -177,3 +177,52 @@ TEST_CASE("preset editor: factory presets are read-only, copies are editable and
     REQUIRE(editor.removeSelected());
     CHECK_FALSE(store.deckById("generic-two-head-copy").has_value());
 }
+
+TEST_CASE("preset editor: counter readings are typed, saved as the user's, refused when they make no sense, and the deck can be used for the project", "[ui][presets][counter]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempFolder tmp;
+    presets::PresetStore store(tmp.dir);
+    ui::PresetEditor editor(store, "2026-12-12");
+    editor.showKind(ui::PresetEditor::Kind::Deck);
+    REQUIRE(editor.duplicateSelected());
+    const std::string id = "generic-two-head-copy";
+
+    editor.setCounterReadings("10:00 120\n30:00 330\n45 420\n", "90");
+    REQUIRE(editor.saveSelected());
+    auto saved = store.deckById(id);
+    REQUIRE(saved.has_value());
+    REQUIRE(saved->counter.has_value());
+    REQUIRE(saved->counter->points.size() == 3);
+    CHECK(saved->counter->points[2].seconds == Catch::Approx(2700.0)); // "45" is minutes
+    CHECK(saved->counter->cassetteMinutes == 90);
+    CHECK(saved->counter->provenance.source == presets::Source::Manual);
+    CHECK(saved->counter->provenance.date == "2026-12-12");
+    render(editor, "preset-editor-counter.png");
+
+    // the readings come back when the deck is shown again
+    editor.select(id);
+    CHECK(editor.counterReadingsText().contains("10:00 120"));
+
+    // nonsense is refused with a reason and the saved readings stay
+    for (const char* bad : {"10:00\n", "ten 120\n", "10:00 120\n5:00 200\n", "10:00 120 extra\n", "10:00 120\n"})
+    {
+        editor.setCounterReadings(bad, "90");
+        CHECK_FALSE(editor.saveSelected());
+        CHECK(editor.statusText().isNotEmpty());
+    }
+    editor.setCounterReadings("10:00 120\n30:00 330\n", "");
+    CHECK_FALSE(editor.saveSelected()); // no cassette length
+    CHECK(store.deckById(id)->counter->points.size() == 3);
+
+    // using the deck for the project
+    std::string used;
+    editor.onUseInProject = [&](const std::string& deckId) { used = deckId; };
+    CHECK(editor.useInProject());
+    CHECK(used == id);
+
+    // clearing the readings removes the calibration
+    editor.setCounterReadings("", "");
+    REQUIRE(editor.saveSelected());
+    CHECK_FALSE(store.deckById(id)->counter.has_value());
+}

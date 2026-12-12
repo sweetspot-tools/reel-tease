@@ -19,6 +19,7 @@ public:
     PresetEditor(presets::PresetStore& store, std::string today);
 
     std::function<void()> onChanged; // the library changed: a copy, a save or a deletion
+    std::function<void(const std::string&)> onUseInProject; // the deck with this id becomes the project's deck
 
     void resized() override;
     void paint(juce::Graphics&) override;
@@ -34,6 +35,13 @@ public:
     juce::String statusText() const { return status.getText(); }
     bool editable() const noexcept { return canEdit; }
     juce::String valueLabel() const { return valueCaption.getText(); }
+    void setCounterReadings(const juce::String& readings, const juce::String& cassetteMinutes)
+    {
+        counterReadings.setText(readings, juce::dontSendNotification);
+        counterTape.setText(cassetteMinutes, juce::dontSendNotification);
+    }
+    juce::String counterReadingsText() const { return counterReadings.getText(); }
+    bool useInProject();
 
 private:
     void fill();
@@ -46,9 +54,10 @@ private:
     bool canEdit = false;
 
     juce::ComboBox kindBox, presetBox, headsBox, noiseBox, typeBox;
-    juce::Label nameCaption { {}, "Name" }, valueCaption { {}, "" }, status;
-    juce::TextEditor name, value;
-    juce::TextButton duplicate { "Duplicate" }, save { "Save" }, remove { "Delete" };
+    juce::Label nameCaption { {}, "Name" }, valueCaption { {}, "" }, status, counterCaption { {}, "Tape counter readings: time, counter (one per line)" },
+        counterTapeCaption { {}, "Readings taken on a cassette of (minutes, C90 = 90)" };
+    juce::TextEditor name, value, counterReadings, counterTape;
+    juce::TextButton duplicate { "Duplicate" }, save { "Save" }, remove { "Delete" }, useButton { "Use for this project" };
     std::vector<std::string> ids;
 };
 } // namespace reeltease::ui

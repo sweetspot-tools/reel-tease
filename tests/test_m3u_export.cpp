@@ -134,3 +134,41 @@ TEST_CASE("a missing destination folder is an error, not a crash", "[m3u]")
     const auto r = exportM3u8(p, t.dir.getChildFile("nope"), "x");
     CHECK_FALSE(r.ok);
 }
+
+TEST_CASE("estimated tape counters are written as comment lines before their track, only when given", "[m3u][counter]")
+{
+    TempDir t;
+    CassetteProject p;
+    const auto f = t.dir.getChildFile("a.wav");
+    f.replaceWithText("x");
+    p.sideA.tracks.push_back(makeTrack(p, f, "One", "", 100));
+    p.sideA.tracks.push_back(makeTrack(p, f, "Two", "", 100));
+
+    // without counters, the file is exactly what it was
+    REQUIRE(exportM3u8(p, t.dir, "plain").ok);
+    const auto plain = lines(t.dir.getChildFile("plain - side A.m3u8"));
+    REQUIRE(plain.size() == 5);
+    for (const auto& l : plain) CHECK_FALSE(l.contains("counter"));
+
+    ExportCounters c;
+    c.sideA = {"~000", "~119"};
+    const auto r = exportM3u8(p, t.dir, "counted", &c);
+    REQUIRE(r.ok);
+    const auto a = lines(t.dir.getChildFile("counted - side A.m3u8"));
+    REQUIRE(a.size() == 7);
+    CHECK(a[1] == "# tape counter ~000");
+    CHECK(a[2] == "#EXTINF:100,One");
+    CHECK(a[4] == "# tape counter ~119");
+    CHECK(hasWarning(r, "estimates"));
+
+    // empty entries write nothing, a list of the wrong size is ignored
+    ExportCounters partial;
+    partial.sideA = {"", "~119"};
+    REQUIRE(exportM3u8(p, t.dir, "partial", &partial).ok);
+    CHECK(lines(t.dir.getChildFile("partial - side A.m3u8")).size() == 6);
+    ExportCounters wrong;
+    wrong.sideA = {"~000"};
+    const auto w = exportM3u8(p, t.dir, "wrong", &wrong);
+    CHECK(lines(t.dir.getChildFile("wrong - side A.m3u8")).size() == 5);
+    CHECK_FALSE(hasWarning(w, "estimates"));
+}

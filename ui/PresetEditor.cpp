@@ -2,6 +2,8 @@
 
 #include <fairy_juce_ui/RackLookAndFeel.h>
 
+#include "CounterEntry.h"
+
 namespace reeltease::ui
 {
 using namespace presets;
@@ -15,7 +17,7 @@ juce::String text(const std::string& s) { return juce::String::fromUTF8(s.c_str(
 PresetEditor::PresetEditor(PresetStore& s, std::string t) : store(s), today(std::move(t))
 {
     for (auto* x : std::initializer_list<juce::Component*> { &kindBox, &presetBox, &headsBox, &noiseBox, &typeBox, &nameCaption, &valueCaption, &status, &name,
-                                                              &value, &duplicate, &save, &remove })
+                                                              &value, &duplicate, &save, &remove, &counterCaption, &counterTapeCaption, &counterReadings, &counterTape, &useButton })
         addAndMakeVisible(*x);
     kindBox.addItem("Audio interface", 1);
     kindBox.addItem("Cassette deck", 2);
@@ -32,7 +34,9 @@ PresetEditor::PresetEditor(PresetStore& s, std::string t) : store(s), today(std:
     typeBox.addItem("Type I (normal)", 1);
     typeBox.addItem("Type II (chrome)", 2);
     typeBox.addItem("Type IV (metal)", 3);
-    for (auto* l : { &nameCaption, &valueCaption, &status })
+    counterReadings.setMultiLine(true, false);
+    counterReadings.setReturnKeyStartsNewLine(true);
+    for (auto* l : { &nameCaption, &valueCaption, &status, &counterCaption, &counterTapeCaption })
     {
         l->setFont(RackLookAndFeel::silkscreenFont(10.0f));
         l->setColour(juce::Label::textColourId, fairy_juce::colours::silkscreen);
@@ -41,9 +45,10 @@ PresetEditor::PresetEditor(PresetStore& s, std::string t) : store(s), today(std:
     duplicate.onClick = [this] { duplicateSelected(); };
     save.onClick = [this] { saveSelected(); };
     remove.onClick = [this] { removeSelected(); };
+    useButton.onClick = [this] { useInProject(); };
     kindBox.setSelectedId(2, juce::dontSendNotification);
     showKind(Kind::Deck);
-    setSize(460, 330);
+    setSize(460, 520);
 }
 
 void PresetEditor::showKind(Kind k)
@@ -63,6 +68,8 @@ void PresetEditor::showKind(Kind k)
     headsBox.setVisible(k == Kind::Deck);
     noiseBox.setVisible(k == Kind::Deck);
     typeBox.setVisible(k == Kind::Cassette);
+    for (auto* x : std::initializer_list<juce::Component*> { &counterCaption, &counterTapeCaption, &counterReadings, &counterTape, &useButton })
+        x->setVisible(k == Kind::Deck);
     if (!ids.empty())
         load(ids.front());
     resized();
@@ -93,6 +100,8 @@ void PresetEditor::load(const std::string& id)
         value.setText(optionalValue(p->vuReferenceDbu), false);
         headsBox.setSelectedId(p->heads == HeadConfig::TwoHead ? 1 : 2, juce::dontSendNotification);
         noiseBox.setSelectedId(static_cast<int>(p->noiseReduction) + 1, juce::dontSendNotification);
+        counterReadings.setText(p->counter ? juce::String(formatCounterEntry(p->counter->points)) : juce::String(), false);
+        counterTape.setText(p->counter ? juce::String(p->counter->cassetteMinutes) : juce::String(), false);
     }
     else
     {
@@ -103,8 +112,9 @@ void PresetEditor::load(const std::string& id)
         value.setText(optionalValue(p->nominalMinutes), false);
         typeBox.setSelectedId(p->type == TapeType::TypeI ? 1 : p->type == TapeType::TypeII ? 2 : 3, juce::dontSendNotification);
     }
-    for (auto* c : std::initializer_list<juce::Component*> { &name, &value, &headsBox, &noiseBox, &typeBox })
+    for (auto* c : std::initializer_list<juce::Component*> { &name, &value, &headsBox, &noiseBox, &typeBox, &counterReadings, &counterTape })
         c->setEnabled(canEdit);
+    useButton.setEnabled(kind == Kind::Deck);
     save.setEnabled(canEdit);
     remove.setEnabled(canEdit);
     status.setText(canEdit ? "" : "Factory presets cannot be changed. Duplicate one to make your own.", juce::dontSendNotification);
@@ -158,6 +168,24 @@ bool PresetEditor::saveSelected()
         p->heads = headsBox.getSelectedId() == 2 ? HeadConfig::ThreeHead : HeadConfig::TwoHead;
         p->noiseReduction = static_cast<NoiseReduction>(std::max(0, noiseBox.getSelectedId() - 1));
         numberOk = stamp(p->vuReferenceDbu);
+        const auto entry = parseCounterEntry(counterReadings.getText().toStdString());
+        if (!entry.ok())
+        {
+            status.setText(text(entry.error), juce::dontSendNotification);
+            return false;
+        }
+        if (entry.points.empty() && counterTape.getText().trim().isEmpty())
+            p->counter.reset();
+        else
+        {
+            const auto minutes = counterTape.getText().trim();
+            if (!minutes.containsOnly("0123456789") || minutes.isEmpty())
+            {
+                status.setText("Say which cassette length the readings were taken on, in minutes.", juce::dontSendNotification);
+                return false;
+            }
+            p->counter = CounterCalibration{entry.points, minutes.getIntValue(), {Source::Manual, today, "read off the deck's counter"}};
+        }
         if (numberOk) result = store.save(*p, today);
     }
     else
@@ -173,6 +201,15 @@ bool PresetEditor::saveSelected()
     status.setText(result.ok ? "Saved." : text(result.message), juce::dontSendNotification);
     if (result.ok && onChanged) onChanged();
     return result.ok;
+}
+
+bool PresetEditor::useInProject()
+{
+    if (kind != Kind::Deck || !store.deckById(selectedId) || !onUseInProject)
+        return false;
+    onUseInProject(selectedId);
+    status.setText("This deck is now the project's deck.", juce::dontSendNotification);
+    return true;
 }
 
 bool PresetEditor::removeSelected()
@@ -201,6 +238,12 @@ void PresetEditor::resized()
     a.removeFromTop(6);
     noiseBox.setBounds(a.removeFromTop(26));
     a.removeFromTop(8);
+    counterCaption.setBounds(a.removeFromTop(16));
+    counterReadings.setBounds(a.removeFromTop(76));
+    a.removeFromTop(6);
+    counterTapeCaption.setBounds(a.removeFromTop(16));
+    counterTape.setBounds(a.removeFromTop(26));
+    a.removeFromTop(8);
     status.setBounds(a.removeFromTop(34));
     auto row = a.removeFromBottom(28);
     duplicate.setBounds(row.removeFromLeft(100));
@@ -208,6 +251,8 @@ void PresetEditor::resized()
     save.setBounds(row.removeFromLeft(80));
     row.removeFromLeft(6);
     remove.setBounds(row.removeFromLeft(80));
+    row.removeFromLeft(6);
+    useButton.setBounds(row.removeFromLeft(150));
 }
 
 void PresetEditor::paint(juce::Graphics& g)

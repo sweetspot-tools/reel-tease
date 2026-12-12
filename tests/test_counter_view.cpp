@@ -138,3 +138,27 @@ TEST_CASE("the planner shows the counter for a calibrated deck, and nothing for 
     const auto wrongTape = deckWith(60);
     render(projectWithDeck(&wrongTape), "counter-mismatch.png");
 }
+
+#include "CounterEntry.h"
+
+TEST_CASE("typed counter readings: minutes or minutes:seconds, one per line, and back", "[counter][ui]")
+{
+    const auto e = ui::parseCounterEntry("10:00 120\n\n 30:30   330 \n45 420");
+    REQUIRE(e.ok());
+    REQUIRE(e.points.size() == 3);
+    CHECK(e.points[0].seconds == Approx(600.0));
+    CHECK(e.points[1].seconds == Approx(1830.0));
+    CHECK(e.points[1].counter == Approx(330.0));
+    CHECK(e.points[2].seconds == Approx(2700.0));
+    CHECK(ui::formatCounterEntry(e.points) == "10:00 120\n30:30 330\n45:00 420\n");
+
+    for (const char* bad : {"10:00", "10:00 120 7", "x 120", "10:75 120", "10:00:00 120", "10:00 -5", "10:00 12a", "-3 100"})
+    {
+        const auto r = ui::parseCounterEntry(bad);
+        INFO(bad);
+        CHECK_FALSE(r.ok());
+        CHECK(r.error.find("Line 1") == 0);
+    }
+    CHECK(ui::parseCounterEntry("").points.empty());
+    CHECK(ui::parseCounterEntry("").ok());
+}

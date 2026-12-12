@@ -27,11 +27,16 @@ juce::String trackPath(const Track& t, const juce::File& directory)
 }
 
 juce::String playlist(const TapeSide& side, const juce::File& directory, std::vector<std::string>& warnings,
-                      const char* sideName)
+                      const char* sideName, const std::vector<std::string>* counters)
 {
     juce::String text = "#EXTM3U\n";
+    const bool withCounters = counters != nullptr && counters->size() == side.tracks.size();
+    std::size_t index = 0;
     for (const auto& t : side.tracks)
     {
+        if (withCounters && !(*counters)[index].empty())
+            text << "# tape counter " << juce::String::fromUTF8((*counters)[index].c_str()) << "\n";
+        ++index;
         const auto title = juce::String::fromUTF8(t.title.c_str());
         const auto artist = juce::String::fromUTF8(t.artist.c_str());
         const auto seconds = static_cast<long long>(std::llround(t.duration.seconds()));
@@ -45,7 +50,8 @@ juce::String playlist(const TapeSide& side, const juce::File& directory, std::ve
 }
 } // namespace
 
-ExportResult exportM3u8(const CassetteProject& project, const juce::File& directory, std::string_view baseName)
+ExportResult exportM3u8(const CassetteProject& project, const juce::File& directory, std::string_view baseName,
+                        const ExportCounters* counters)
 {
     ExportResult r;
     if (!directory.isDirectory())
@@ -60,6 +66,7 @@ ExportResult exportM3u8(const CassetteProject& project, const juce::File& direct
     }
 
     const auto base = safeBaseName(baseName);
+    bool counterNoted = false;
     struct Item { const TapeSide* side; const char* name; };
     for (const auto& item : { Item { &project.sideA, "A" }, Item { &project.sideB, "B" } })
     {
@@ -69,7 +76,13 @@ ExportResult exportM3u8(const CassetteProject& project, const juce::File& direct
             continue;
         }
         const auto file = directory.getChildFile(base + " - side " + item.name + ".m3u8");
-        const auto text = playlist(*item.side, directory, r.warnings, item.name);
+        const auto* sideCounters = counters == nullptr ? nullptr : (item.side == &project.sideA ? &counters->sideA : &counters->sideB);
+        const auto text = playlist(*item.side, directory, r.warnings, item.name, sideCounters);
+        if (sideCounters != nullptr && sideCounters->size() == item.side->tracks.size() && !counterNoted)
+        {
+            for (const auto& c : *sideCounters)
+                if (!c.empty()) { counterNoted = true; break; }
+        }
         if (!file.replaceWithData(text.toRawUTF8(), text.getNumBytesAsUTF8()))
         {
             r.error = "Could not write " + file.getFileName().toStdString();
@@ -77,6 +90,8 @@ ExportResult exportM3u8(const CassetteProject& project, const juce::File& direct
         }
         r.written.push_back(file);
     }
+    if (counterNoted)
+        r.warnings.push_back("The tape counter values are estimates from the deck's calibration, written as comments.");
     r.warnings.push_back("M3U8 keeps the order only: it cannot carry per-track gain or the custom silence between tracks.");
     r.ok = true;
     return r;

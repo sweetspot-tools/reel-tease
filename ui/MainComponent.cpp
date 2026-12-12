@@ -1,5 +1,7 @@
 #include "MainComponent.h"
 
+#include <tuple>
+
 #include <fairy_juce_ui/RackLookAndFeel.h>
 
 #include "AnalysisCache.h"
@@ -220,6 +222,14 @@ void MainComponent::openPresets()
     options.dialogTitle = "Presets";
     options.dialogBackgroundColour = fairy_juce::colours::panel;
     auto* editor = new PresetEditor(presetStore, today());
+    editor->onUseInProject = [this](const std::string& id) {
+        const auto deck = presetStore.deckById(id);
+        if (!deck)
+            return;
+        auto snapshots = controller.project().presets;
+        snapshots["deck"] = juce::JSON::toString(presets::toVar(*deck), true).toStdString();
+        controller.setPresets(std::move(snapshots)); // listeners redraw the counters
+    };
     editor->onChanged = [this] {
         projectChanged(); // a deck's counter readings may have changed
         if (auto* d = calibrateDialog.getComponent())
@@ -704,7 +714,13 @@ void MainComponent::exportPlaylists()
                                      return;
                                  const auto name = controller.project().name.empty() ? std::string("cassette")
                                                                                      : controller.project().name;
-                                 const auto result = exportM3u8(controller.project(), dir, name);
+                                 ExportCounters counters;
+                                 const auto& project = controller.project();
+                                 for (const auto& [side, view, out] : { std::tuple{ &project.sideA, &counterA, &counters.sideA },
+                                                                        std::tuple{ &project.sideB, &counterB, &counters.sideB } })
+                                     for (const auto& start : trackStartTimes(*side))
+                                         out->push_back(view->text(start)); // empty unless the deck's counter is calibrated
+                                 const auto result = exportM3u8(project, dir, name, &counters);
                                  juce::String text;
                                  if (!result.ok)
                                      text = juce::String::fromUTF8(result.error.c_str());
