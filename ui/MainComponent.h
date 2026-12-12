@@ -5,6 +5,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "ArrangementChooser.h"
+#include "AudioSettingsComponent.h"
+#include "JuceAudioDeviceBackend.h"
 #include "M3uExporter.h"
 #include "AudioFileInspector.h"
 #include "ProjectController.h"
@@ -36,6 +38,7 @@ private:
     void projectChanged();
     void addTracks();
     void exportPlaylists();
+    void openAudioSettings();
 
     ReelTeaseLookAndFeel lookAndFeel;
     ProjectController controller;
@@ -45,10 +48,15 @@ private:
     ArrangementChooser chooser;
     juce::TextButton addButton { "Add tracks" };
     juce::TextButton exportButton { "Export M3U8" };
+    juce::TextButton audioButton { "Audio" };
     juce::TextButton undoButton { "Undo" };
     juce::TextButton redoButton { "Redo" };
     fairy_juce::WearLayer background { fairy_juce::WearLayer::Layer::Background };
     fairy_juce::WearLayer tape { fairy_juce::WearLayer::Layer::Tape };
+
+    juce::AudioDeviceManager deviceManager;
+    audio::JuceAudioDeviceBackend deviceBackend { deviceManager };
+    juce::Component::SafePointer<juce::DialogWindow> audioDialog;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     AudioInspectionJob job;

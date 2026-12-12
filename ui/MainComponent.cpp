@@ -3,6 +3,7 @@
 #include <fairy_juce_ui/RackLookAndFeel.h>
 
 #include "AnalysisCache.h"
+#include "RoutingSettings.h"
 
 namespace reeltease::ui
 {
@@ -40,12 +41,13 @@ MainComponent::MainComponent(CassetteProject project)
     addAndMakeVisible(background); // first: behind every control
 
     for (auto* c : std::initializer_list<juce::Component*> { &sideA, &sideB, &unplaced, &chooser, &addButton,
-                                                             &exportButton, &undoButton, &redoButton })
+                                                             &exportButton, &audioButton, &undoButton, &redoButton })
         addAndMakeVisible(*c);
     addAndMakeVisible(tape); // last: paper strips over the controls, never takes the mouse
 
     addButton.onClick = [this] { addTracks(); };
     exportButton.onClick = [this] { exportPlaylists(); };
+    audioButton.onClick = [this] { openAudioSettings(); };
     undoButton.onClick = [this] { controller.undo(); };
     redoButton.onClick = [this] { controller.redo(); };
     state.selectionChanged = [this] {
@@ -58,9 +60,53 @@ MainComponent::MainComponent(CassetteProject project)
     setSize(1000, 628);
 }
 
+namespace
+{
+juce::File routingFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("Reel Tease")
+        .getChildFile("audio-routing.json");
+}
+} // namespace
+
+void MainComponent::openAudioSettings()
+{
+    if (audioDialog != nullptr)
+    {
+        audioDialog->toFront(true);
+        return;
+    }
+
+    std::optional<audio::StoredRouting> saved;
+    if (const auto file = routingFile(); file.existsAsFile())
+        saved = audio::routingFromJson(file.loadFileAsString().toStdString());
+
+    auto content = std::make_unique<AudioSettingsComponent>(deviceBackend, saved);
+    content->onRoutingChanged = [](const audio::StoredRouting& routing, bool valid) {
+        if (!valid)
+            return; // a routing that cannot be armed never replaces the stored one
+        const auto file = routingFile();
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText(juce::String(audio::routingToJson(routing)));
+    };
+
+    juce::DialogWindow::LaunchOptions options;
+    options.dialogTitle = "Audio routing";
+    options.dialogBackgroundColour = fairy_juce::colours::panel;
+    options.content.setOwned(content.release());
+    options.componentToCentreAround = this;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    audioDialog = options.launchAsync();
+}
+
 MainComponent::~MainComponent()
 {
     job.cancel();
+    if (auto* dialog = audioDialog.getComponent())
+        delete dialog; // its content refers to our device backend
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
@@ -97,6 +143,8 @@ void MainComponent::resized()
     undoButton.setBounds(header.removeFromRight(60).withSizeKeepingCentre(60, 24));
     header.removeFromRight(6);
     addButton.setBounds(header.removeFromRight(100).withSizeKeepingCentre(100, 24));
+    header.removeFromRight(6);
+    audioButton.setBounds(header.removeFromRight(64).withSizeKeepingCentre(64, 24));
 
     area.removeFromBottom(10);
     const bool narrow = area.getWidth() < 760;

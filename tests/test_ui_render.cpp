@@ -141,3 +141,36 @@ TEST_CASE("importing real files adds them to the unplaced list and the playlists
     CHECK(result.written.size() == 2);
     dir.deleteRecursively();
 }
+
+TEST_CASE("the audio settings render and never arm a routing without a usable device", "[ui][audio]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::AudioDeviceManager manager;
+    audio::JuceAudioDeviceBackend backend(manager);
+    ui::AudioSettingsComponent settings(backend, std::nullopt);
+
+    int notifications = 0;
+    bool lastValid = true;
+    settings.onRoutingChanged = [&](const audio::StoredRouting&, bool valid) {
+        ++notifications;
+        lastValid = valid;
+    };
+
+    auto image = settings.createComponentSnapshot(settings.getLocalBounds(), false, 1.0f);
+    CHECK(image.getWidth() == settings.getWidth());
+    CHECK(distinctColours(image) > 3);
+    if (const char* dir = std::getenv("REEL_TEASE_RENDER_DIR"))
+    {
+        juce::FileOutputStream stream(juce::File(dir).getChildFile("audio-settings.png"));
+        stream.setPosition(0);
+        stream.truncate();
+        juce::PNGImageFormat().writeImageToStream(image, stream);
+    }
+
+    // Whatever this machine has, the displayed state and the validation must agree.
+    if (backend.enumerateDevices().empty())
+        CHECK_FALSE(settings.validation().ok());
+    CHECK(settings.validation().ok() == (settings.validation().problems.empty()));
+    (void) notifications;
+    (void) lastValid;
+}

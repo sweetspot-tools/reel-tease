@@ -54,9 +54,19 @@ target_compile_definitions(reel_tease_export PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_
 # Realtime audio engine: std only at its boundary; devices sit behind AudioDeviceBackend.
 add_library(reel_tease_audio STATIC
     audio/AudioEngine.cpp
+    audio/DeviceRouting.cpp
+    audio/RoutingSettings.cpp
     audio/FakeAudioDeviceBackend.cpp)
 target_include_directories(reel_tease_audio PUBLIC audio)
-target_link_libraries(reel_tease_audio PUBLIC reel_tease_core)
+target_compile_definitions(reel_tease_audio PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(reel_tease_audio PUBLIC reel_tease_core juce::juce_core
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# The real sound card: JUCE device types behind the same AudioDeviceBackend boundary.
+add_library(reel_tease_audio_juce STATIC audio/JuceAudioDeviceBackend.cpp)
+target_include_directories(reel_tease_audio_juce PUBLIC audio)
+target_link_libraries(reel_tease_audio_juce PUBLIC reel_tease_audio juce::juce_audio_devices
+    PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 add_library(reel_tease_ui STATIC
     ui/ReelTeaseLookAndFeel.cpp
@@ -64,10 +74,11 @@ add_library(reel_tease_ui STATIC
     ui/TrackRowComponent.cpp
     ui/SideListComponent.cpp
     ui/ArrangementChooser.cpp
+    ui/AudioSettingsComponent.cpp
     ui/MainComponent.cpp)
 target_include_directories(reel_tease_ui PUBLIC ui)
 target_link_libraries(reel_tease_ui PUBLIC
-    reel_tease_core reel_tease_files reel_tease_export fairy_juce_ui::fairy_juce_ui
+    reel_tease_core reel_tease_files reel_tease_export reel_tease_audio_juce fairy_juce_ui::fairy_juce_ui
     juce::juce_gui_basics juce::juce_audio_utils
     PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
