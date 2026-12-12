@@ -71,7 +71,9 @@ add_library(reel_tease_calibration STATIC
     calibration/SignalAligner.cpp
     calibration/SafetyCheck.cpp
     calibration/InterfaceLoopback.cpp
-    calibration/CalibrationProtocol.cpp)
+    calibration/CalibrationProtocol.cpp
+    calibration/ReturnAnalyzer.cpp
+    calibration/ThreeHeadSession.cpp)
 target_include_directories(reel_tease_calibration PUBLIC calibration)
 target_link_libraries(reel_tease_calibration PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
