@@ -1,0 +1,13 @@
+{
+  "id": "reel-tease",
+  "name": "Reel Tease",
+  "description": "Arranges audio tracks across cassette sides, prepares their levels for a measured tape chain, plays them to your audio interface and calibrates the interface, deck and cassette path",
+  "image": "https://raw.githubusercontent.com/sweetspot-tools/.github/main/profile/images/reel-tease.png",
+  "assets": [
+    {
+      "platform": "linux",
+      "format": "standalone",
+      "pattern": "reel-tease-*-linux-standalone.zip"
+    }
+  ]
+}
