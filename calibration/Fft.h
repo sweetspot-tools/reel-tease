@@ -16,4 +16,8 @@ void fft(std::vector<std::complex<double>>& data, bool inverse = false);
 // Cross-correlation: result[k] = sum_n reference[n] * signal[n + k] for k = 0 .. signal.size() - reference.size().
 // Empty when the signal is shorter than the reference.
 std::vector<double> crossCorrelate(const std::vector<float>& reference, const std::vector<float>& signal);
+
+// The same for several references against one signal, sharing the signal's transform and packing two real transforms
+// into each complex one: roughly a third of the work of calling crossCorrelate for each. result[i] belongs to refs[i].
+std::vector<std::vector<double>> crossCorrelateMany(const std::vector<std::vector<float>>& references, const std::vector<float>& signal);
 } // namespace reeltease::calibration

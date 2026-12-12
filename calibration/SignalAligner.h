@@ -25,6 +25,9 @@ AlignResult alignSignal(const std::vector<float>& reference, const std::vector<f
 // Normalised cross-correlation at every lag (see alignSignal); empty when the capture is shorter than the reference.
 std::vector<double> normalisedCorrelation(const std::vector<float>& reference, const std::vector<float>& capture);
 
+// The same for several references against one capture (the work is shared); result[i] belongs to references[i].
+std::vector<std::vector<double>> normalisedCorrelationMany(const std::vector<std::vector<float>>& references, const std::vector<float>& capture);
+
 // Lags of the correlation peaks at or above `fraction` of the strongest one, at least `guard` samples apart, in order.
 std::vector<std::int64_t> peakLags(const std::vector<double>& correlation, double fraction, std::size_t guard);
 

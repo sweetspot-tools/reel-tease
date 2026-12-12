@@ -59,6 +59,28 @@ AlignResult alignSignal(const std::vector<float>& reference, const std::vector<f
     return r;
 }
 
+std::vector<std::vector<double>> normalisedCorrelationMany(const std::vector<std::vector<float>>& refs, const std::vector<float>& capture)
+{
+    auto all = crossCorrelateMany(refs, capture);
+    std::vector<double> prefix(capture.size() + 1, 0.0);
+    for (std::size_t i = 0; i < capture.size(); ++i)
+        prefix[i + 1] = prefix[i] + static_cast<double>(capture[i]) * capture[i];
+    for (std::size_t r = 0; r < refs.size(); ++r)
+    {
+        double refEnergy = 0.0;
+        for (float v : refs[r])
+            refEnergy += static_cast<double>(v) * v;
+        auto& corr = all[r];
+        for (std::size_t k = 0; k < corr.size(); ++k)
+        {
+            const double window = prefix[k + refs[r].size()] - prefix[k];
+            const double denom = std::sqrt(refEnergy * window);
+            corr[k] = denom > 1.0e-18 ? corr[k] / denom : 0.0;
+        }
+    }
+    return all;
+}
+
 std::vector<double> normalisedCorrelation(const std::vector<float>& reference, const std::vector<float>& capture)
 {
     return normalised(reference, capture);

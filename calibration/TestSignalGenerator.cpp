@@ -23,11 +23,12 @@ struct Chirp
 {
     double f0, f1;
 };
-// Eight distinguishable chirps. Each is a linear sweep with a different start and span.
+// Eight distinguishable chirps in separate bands. Each is narrow (a low time-bandwidth product) so that it still
+// correlates when a tape plays a few percent fast or slow: a wide chirp would stop matching at 1%.
 Chirp chirpFor(int variant)
 {
     const int v = std::clamp(variant, 0, 7);
-    return {800.0 + 150.0 * v, 3500.0 + 450.0 * v};
+    return {900.0 + 500.0 * v, 1200.0 + 500.0 * v};
 }
 
 double raisedCosine(double position, double rampLength)
@@ -80,7 +81,7 @@ std::uint64_t fingerprint(const SequenceOptions& o)
     mix(o.maxLevelDbfs);
     mix(o.stepDb);
     mix(static_cast<double>(o.markerVariant));
-    mix(7.0); // layout version: bump when the sequence layout changes
+    mix(8.0); // layout version: bump when the sequence layout changes
     return h;
 }
 

@@ -1,5 +1,6 @@
 #include "Fft.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace reeltease::calibration
@@ -71,6 +72,55 @@ std::vector<double> crossCorrelate(const std::vector<float>& reference, const st
     std::vector<double> out(signal.size() - reference.size() + 1);
     for (std::size_t k = 0; k < out.size(); ++k)
         out[k] = a[k].real();
+    return out;
+}
+
+std::vector<std::vector<double>> crossCorrelateMany(const std::vector<std::vector<float>>& refs, const std::vector<float>& signal)
+{
+    std::vector<std::vector<double>> out(refs.size());
+    std::size_t longest = 0;
+    for (const auto& r : refs)
+        longest = std::max(longest, r.size());
+    if (refs.empty() || longest == 0 || signal.size() < longest)
+        return out;
+    const std::size_t n = nextPowerOfTwo(longest + signal.size());
+    std::vector<std::complex<double>> s(n);
+    for (std::size_t i = 0; i < signal.size(); ++i)
+        s[i] = signal[i];
+    fft(s);
+
+    std::vector<std::complex<double>> packed(n);
+    for (std::size_t i = 0; i < refs.size(); i += 2)
+    {
+        const bool two = i + 1 < refs.size();
+        std::fill(packed.begin(), packed.end(), std::complex<double>(0.0, 0.0));
+        for (std::size_t k = 0; k < refs[i].size(); ++k)
+            packed[k] = refs[i][k];
+        if (two)
+            for (std::size_t k = 0; k < refs[i + 1].size(); ++k)
+                packed[k] += std::complex<double>(0.0, static_cast<double>(refs[i + 1][k]));
+        fft(packed);
+        // split the packed transform into the two real signals' transforms, correlate with s, and pack the results again
+        std::vector<std::complex<double>> result(n);
+        for (std::size_t k = 0; k < n; ++k)
+        {
+            const auto mirror = std::conj(packed[(n - k) & (n - 1)]);
+            const auto ra = 0.5 * (packed[k] + mirror);
+            const auto rb = std::complex<double>(0.0, -0.5) * (packed[k] - mirror);
+            result[k] = std::conj(ra) * s[k] + (two ? std::complex<double>(0.0, 1.0) * std::conj(rb) * s[k] : std::complex<double>(0.0, 0.0));
+        }
+        fft(result, true);
+        for (std::size_t j = 0; j < (two ? 2u : 1u); ++j)
+        {
+            const auto& ref = refs[i + j];
+            if (signal.size() < ref.size())
+                continue;
+            auto& o = out[i + j];
+            o.resize(signal.size() - ref.size() + 1);
+            for (std::size_t k = 0; k < o.size(); ++k)
+                o[k] = j == 0 ? result[k].real() : result[k].imag();
+        }
+    }
     return out;
 }
 } // namespace reeltease::calibration

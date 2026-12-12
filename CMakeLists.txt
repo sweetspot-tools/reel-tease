@@ -73,9 +73,16 @@ add_library(reel_tease_calibration STATIC
     calibration/InterfaceLoopback.cpp
     calibration/CalibrationProtocol.cpp
     calibration/ReturnAnalyzer.cpp
-    calibration/ThreeHeadSession.cpp)
+    calibration/ThreeHeadSession.cpp
+    calibration/CaptureRecognizer.cpp
+    calibration/TwoHeadSession.cpp)
 target_include_directories(reel_tease_calibration PUBLIC calibration)
-target_link_libraries(reel_tease_calibration PRIVATE juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# Offline FFT work over minutes of audio: unusably slow unoptimised, so it is optimised even in Debug.
+if(NOT MSVC)
+    target_compile_options(reel_tease_calibration PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
+# Not juce_recommended_config_flags: it forces -O0 in Debug and comes after the -O2 above. This library needs no JUCE.
+target_link_libraries(reel_tease_calibration PRIVATE juce::juce_recommended_warning_flags)
 
 # Presets: audio interface, deck and cassette profiles with provenance.
 add_library(reel_tease_presets STATIC
