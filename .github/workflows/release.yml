@@ -1,5 +1,6 @@
 name: release
-# Tag vMAJOR.MINOR.PATCH on master: builds the Linux release and publishes reel-tease-<version>-linux-standalone.zip,
+# Tag vMAJOR.MINOR.PATCH on master: runs the whole build workflow (every platform and the sanitizers) and, only if
+# all of it passes, builds the Linux release and publishes reel-tease-<version>-linux-standalone.zip,
 # the name the Sweetspot Center expects. Windows and macOS packaging are not done yet (see README).
 on:
   push:
@@ -7,7 +8,11 @@ on:
 permissions:
   contents: read
 jobs:
+  test:
+    uses: ./.github/workflows/build.yml
+
   build:
+    needs: test
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

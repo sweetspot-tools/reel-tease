@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_call: # release.yml runs every job here before it packages a tag
 
 jobs:
   build:
