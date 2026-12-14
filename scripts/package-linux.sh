@@ -27,7 +27,7 @@ cp "$binary" "$stage/$name/Reel Tease"
 cp "$root/LICENSE" "$root/THIRD_PARTY.md" "$root/README.md" "$stage/$name/"
 cp -r "$root/LICENSES" "$stage/$name/LICENSES"
 mkdir -p "$stage/$name/docs"
-cp "$root/docs/calibration-validation.md" "$root/docs/prepare-for-tape-validation.md" "$stage/$name/docs/"
+cp "$root/docs/calibration-validation.md" "$root/docs/prepare-for-tape-validation.md" "$root/docs/tape-counter-validation.md" "$stage/$name/docs/"
 
 asset="reel-tease-${version}-linux-standalone.zip"
 ( cd "$stage" && zip -qr "$out/$asset" "$name" )
