@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_call: # release.yml runs every job here before it packages a tag
 
+# A new push to master cancels the run it replaces. Pull requests and the run a release tag makes are never cancelled
+# (release.yml calls this workflow, so there github.workflow is "release" and github.ref the tag).
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/master' }}
+
 jobs:
   build:
     strategy:
