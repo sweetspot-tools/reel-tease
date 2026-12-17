@@ -8,6 +8,16 @@
       "platform": "linux",
       "format": "standalone",
       "pattern": "reel-tease-*-linux-standalone.zip"
+    },
+    {
+      "platform": "windows",
+      "format": "standalone",
+      "pattern": "reel-tease-*-windows-standalone.zip"
+    },
+    {
+      "platform": "macos",
+      "format": "standalone",
+      "pattern": "reel-tease-*-macos-standalone.zip"
     }
   ]
 }

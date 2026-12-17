@@ -1,10 +1,12 @@
 name: release
 # Tag vMAJOR.MINOR.PATCH on master: runs the whole build workflow (every platform and the sanitizers) and, only if
-# all of it passes, builds the Linux release and publishes reel-tease-<version>-linux-standalone.zip,
-# the name the Sweetspot Center expects. Windows and macOS packaging are not done yet (see README).
+# all of it passes, builds the Release on Linux, Windows and macOS and publishes
+# reel-tease-<version>-<platform>-standalone.zip, the names the Sweetspot Center expects.
+# "Run workflow" builds the three zips as artefacts, without publishing.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,46 +15,79 @@ jobs:
 
   build:
     needs: test
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: linux, python: python3 }
+          - { os: windows-2022, platform: windows, python: python }
+          - { os: macos-latest, platform: macos, python: python3 }
+    runs-on: ${{ matrix.os }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 500M
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # CMake reads these; the Visual Studio generator on Windows ignores them.
+      CMAKE_C_COMPILER_LAUNCHER: ${{ matrix.os != 'windows-2022' && 'ccache' || '' }}
+      CMAKE_CXX_COMPILER_LAUNCHER: ${{ matrix.os != 'windows-2022' && 'ccache' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
           fetch-depth: 0
       - name: The tag matches the project version
+        if: github.ref_type == 'tag'
+        shell: bash
         run: grep -q "^project(ReelTease VERSION ${GITHUB_REF_NAME#v}" CMakeLists.txt
       - name: Linux packages
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zip libasound2-dev libfreetype-dev libfontconfig1-dev \
+          sudo apt-get install -y ninja-build libasound2-dev libfreetype-dev libfontconfig1-dev \
             libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev \
             libxrender-dev libgl1-mesa-dev ccache
+      - name: Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja ccache
       - name: Compiler cache
+        if: runner.os != 'Windows'
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-ubuntu-24.04-${{ github.sha }}
-          restore-keys: ccache-ubuntu-24.04-
+          key: ccache-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.os }}-
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -G Ninja
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os != 'Windows' && '-G Ninja' || '' }}
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --config Release --parallel
       - name: Package
-        run: scripts/package-linux.sh build dist
+        run: ${{ matrix.python }} scripts/package.py ${{ matrix.platform }} build dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+
+  collect:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
           path: |
             dist/*.zip
             dist/*.sha256
+
   publish:
-    needs: build
+    needs: collect
+    if: github.ref_type == 'tag'
     permissions:
       contents: write
     uses: sweetspot-tools/sweetspot-center/.github/workflows/release.yml@master
